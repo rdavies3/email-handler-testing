@@ -1,10 +1,31 @@
 # Kiro spec directory
 .kiro/
 
-# Credentials (contains SMTP passwords)
+# Credentials (contain SMTP passwords and API secrets). NEVER commit these.
+# Real files live in the external config dir; these patterns are a safety net
+# in case a copy lands in the repo. Templates are allowed.
 credentials.json
+credentials.*.json
+!credentials.template.json
+*.credentials.json
 
-# Generated test email files
+# Environment-specific config (contains org aliases and email addresses)
+env-config.json
+env-config.*.json
+!env-config.template.json
+
+# Local secret files
+.env
+.env.*
+
+# Config pointer file (points to external config directory)
+.config-path
+
+# Salesforce CLI local cache/config (generated)
+.sf/
+.sfdx/
+
+# Generated test email files and reports
 generated-emails/
 
 # Node.js dependencies
@@ -12,9 +33,3 @@ node_modules/
 
 # OS files
 .DS_Store
-
-# Environment-specific config (contains org aliases and email addresses)
-env-config.json
-
-# Config pointer file (points to external config directory)
-.config-path

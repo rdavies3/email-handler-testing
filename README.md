@@ -280,7 +280,8 @@ The smtp-sender automatically forces `secure: true` when port 465 is configured,
 
 - `credentials.json` is stored on an encrypted volume outside the repo
 - Never commit credentials to version control
-- The `.config-path` pointer file IS committed (it contains only a directory path)
+- The `.config-path` pointer file is gitignored (it is machine-specific); each machine creates its own with `node src/config-resolver.js --set <dir>`
+- `credentials.json` and `env-config.json` (and variants like `credentials.prod.json`) are gitignored. Only the `*.template.json` files are tracked. Never copy real values into a template.
 
 ---
 
