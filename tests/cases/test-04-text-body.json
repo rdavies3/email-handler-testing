@@ -3,6 +3,7 @@
   "name": "Text body creates case with full description",
   "category": "basic-creation",
   "description": "Verifies that a plain text email body is stored in Case.Description with no characters omitted or truncated",
+  "plainSummary": "Sends a plain text email and checks the Case Description holds the full body text.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-04-{{timestamp}}",

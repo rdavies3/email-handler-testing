@@ -29,9 +29,9 @@ The org-wide email address (From address on outbound case emails, used in loop-p
 
 | Environment | Alias | Username | Instance |
 |-------------|-------|----------|----------|
-| DEV | EntDevSB | rdavies3@asu.edu.dev | asu--dev.sandbox.my.salesforce.com |
-| QA | EntQaSB | rdavies3@asu.edu.qa | asu--qa.sandbox.my.salesforce.com |
-| UAT | EntUatSB | rdavies3@asu.edu.uat | asu--uat.sandbox.my.salesforce.com |
+| DEV | entDevSB | rdavies3@asu.edu.dev | asu--dev.sandbox.my.salesforce.com |
+| QA | entQaSB | rdavies3@asu.edu.qa | asu--qa.sandbox.my.salesforce.com |
+| UAT | entUatSB | rdavies3@asu.edu.uat | asu--uat.sandbox.my.salesforce.com |
 
 ## Credentials Handling
 
@@ -76,6 +76,7 @@ Tests 22/23 (contact-matching via From Name) use a separate SMTP server configur
 - Initial delay: 30 seconds
 - Max retries: 5
 - Retry interval: 10 seconds
+- Body-size poll window (`timing.bodySizePollWindow`, tests 30-35): 300 seconds
 
 ## Default Attachment & Spam Settings
 

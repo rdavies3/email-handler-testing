@@ -3,6 +3,7 @@
   "name": "Spam term in subject blocks case creation",
   "category": "spam-filter",
   "description": "Verifies that an email with a spam filter term in the subject does not create a Case and a LostEmail record is created instead",
+  "plainSummary": "Sends an email whose subject has a spam term and checks no Case is created.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-21-{{timestamp}} UNSUBSCRIBE from list",

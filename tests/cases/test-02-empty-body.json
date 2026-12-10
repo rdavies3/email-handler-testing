@@ -3,6 +3,7 @@
   "name": "Empty body creates case with subject",
   "category": "basic-creation",
   "description": "Verifies that an email with an empty body creates a Case record with the subject field matching the email subject exactly",
+  "plainSummary": "Sends an email with no body text and checks a Case is still created with the email's subject.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-02-{{timestamp}}",

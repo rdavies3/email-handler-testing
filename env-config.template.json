@@ -37,7 +37,8 @@
   "timing": {
     "initialDelay": 30,
     "maxRetries": 5,
-    "retryInterval": 10
+    "retryInterval": 10,
+    "bodySizePollWindow": 300
   },
   "categories": {
     "basic-creation": ["02", "03", "04", "05", "06"],

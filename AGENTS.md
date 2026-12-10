@@ -57,9 +57,9 @@ The org-wide email address (used for loop-prevention in test 10) is always the s
 
 | Environment | SF CLI Alias | Instance URL | Lightning URL (for reports) |
 |-------------|-------------|--------------|----------------------------|
-| DEV | EntDevSB | asu--dev.sandbox.my.salesforce.com | https://asu--dev.sandbox.lightning.force.com |
-| QA | EntQaSB | asu--qa.sandbox.my.salesforce.com | https://asu--qa.sandbox.lightning.force.com |
-| UAT | EntUatSB | asu--uat.sandbox.my.salesforce.com | https://asu--uat.sandbox.lightning.force.com |
+| DEV | entDevSB | asu--dev.sandbox.my.salesforce.com | https://asu--dev.sandbox.lightning.force.com |
+| QA | entQaSB | asu--qa.sandbox.my.salesforce.com | https://asu--qa.sandbox.lightning.force.com |
+| UAT | entUatSB | asu--uat.sandbox.my.salesforce.com | https://asu--uat.sandbox.lightning.force.com |
 
 ## Important Notes
 
@@ -67,6 +67,7 @@ The org-wide email address (used for loop-prevention in test 10) is always the s
 - Generated .eml files go in `generated-emails/` (gitignored)
 - Tests 22/23 use a Manipulated SMTP server; all other tests generate .eml files for manual sending
 - Each test case must have a unique subject line using `{{timestamp}}` for isolation
+- Attachment storage: the current handler (seen in QA) stores attachments as ContentVersion files linked by ContentDocumentLink to the inbound **EmailMessage** (not the Case, not legacy `Attachment` records). Attachment tests 05, 06, 15-20 query `ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')` and assert on `ContentDocument.Title` / `ContentDocument.ContentSize`. Assertion fields may be relationship paths (read them from the nested JSON in `result.records`). The DEV handler last checked still wrote legacy `Attachment` records on the Case, so these tests fail there until the new handler is deployed.
 
 ---
 
@@ -251,6 +252,7 @@ Also prompt for timing settings (or accept defaults):
 - Initial delay: 30 seconds
 - Max retries: 5
 - Retry interval: 10 seconds
+- Body-size poll window (`timing.bodySizePollWindow`, optional): 300 seconds. Used only for body-size tests 30-35. Leave it out of the file to accept the default.
 
 Build the JSON object and write it to the External_Config_Directory:
 
@@ -541,7 +543,7 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
 
 - **`create-case`**: Create the precondition Case in Salesforce:
   ```zsh
-  sf data create record --sobject Case --values "Subject='<subject>' Status='<status>' Origin='<origin>'" --target-org <orgAlias> --json
+  sf data create record --sobject Case --values "Subject='<subject>' Status='<status>' Origin__c='<origin>'" --target-org <orgAlias> --json
   ```
   Capture the resulting Case ID and any thread_id from the response.
 
@@ -577,6 +579,10 @@ After sending, wait for Salesforce to process the email. Use the timing values f
 
 After the initial delay, begin polling.
 
+**Body-size tests (category `body-size`, tests 30-35):** these emails lag about 5 minutes in the Salesforce queue, so the normal 5 x 10s window is too short. For these tests, poll for `timing.bodySizePollWindow` seconds in total (default **300** when the setting is absent from the loaded config), checking every `retryInterval` seconds, and only report "no results" once that window has passed. Tell the user up front:
+
+> Body-size emails are slow to arrive in Salesforce. I'll keep checking for up to 5 minutes (300 seconds).
+
 ### Step 3.5: Poll Salesforce for Verification
 
 Execute the SOQL queries defined in the test case's `verification.queries` array. For each query:
@@ -592,7 +598,7 @@ Replace template variables in the SOQL:
 - `{{primary_email}}` → from loaded config
 - `{{org_wide_email}}` → from loaded config
 
-**Retry logic**: If the initial poll returns no results, retry up to 5 times with 10-second intervals. Report the attempt number:
+**Retry logic**: If the initial poll returns no results, retry up to `maxRetries` times (default 5) with `retryInterval` second intervals (default 10). For body-size tests (30-35), keep retrying until `bodySizePollWindow` seconds (default 300) have elapsed instead. Report the attempt number:
 
 > Polling Salesforce... attempt 2/5 (20s elapsed)
 
@@ -604,6 +610,16 @@ Compare query results against the test's `assertions`:
 - **`not_null`**: field must have a value
 - **`contains`**: field value must contain the substring
 - **`recordCount` equals N**: the total number of records must equal N
+
+#### Record results as you go (for the Step 4.2 session JSON)
+
+Keep a running record for every test, written while you have the query output in front of you. Do not reconstruct it at the end of the session.
+
+- **All results:** the test `id`, `name`, `status`, and **every** Case the test created or checked (`caseId` and `caseNumber` for each). Tests that involve several Cases (duplicates 11-14, threading 24-26, checksum-null 29, and any test that creates a precondition Case plus a new one) must record all of them in `cases`, not just the first.
+- **FAIL / ERROR results:** also record the structured `failure` fields:
+  - `expected`: the assertion or outcome that was expected, in plain words (e.g., "Status equals Customer Replied").
+  - `actual`: what was actually found (e.g., "Status stayed New").
+  - `details`: the debug context behind the failure: the SOQL that failed or returned the unexpected result, the attempt count and time waited, relevant field values, and what did happen (e.g., "Case 36784397 was created but Status stayed New after 5/5 polls"). For errors, include the error text and the step that failed.
 
 #### Report PASS:
 
@@ -668,18 +684,33 @@ After displaying the in-chat summary, **always** generate a downloadable PDF rep
    ```json
    {
      "environment": "DEV",
-     "orgAlias": "EntDevSB",
+     "orgAlias": "entDevSB",
      "instanceUrl": "https://asu--dev.sandbox.lightning.force.com",
      "date": "2026-07-23",
      "duration": "~25 minutes",
      "results": [
        {
-         "id": "02",
-         "name": "Test name",
-         "status": "PASS|FAIL|ERROR",
-         "caseId": "500W400000lBe7AIAS",
-         "caseNumber": "35820995",
-         "note": "optional context"
+         "id": "11",
+         "name": "Exact duplicate email creates only one Case",
+         "status": "PASS",
+         "summary": "Sends the same email twice within a minute and checks only one Case is created.",
+         "cases": [
+           { "caseId": "500W400000lBe7AIAS", "caseNumber": "35820995", "label": "the single Case" }
+         ]
+       },
+       {
+         "id": "08",
+         "name": "Reply to open Case updates status to Customer Replied",
+         "status": "FAIL",
+         "summary": "Replies to an open Case and checks its Status changes to Customer Replied.",
+         "cases": [
+           { "caseId": "500W400000lBe7BIAS", "caseNumber": "35820996" }
+         ],
+         "failure": {
+           "expected": "Case Status equals Customer Replied",
+           "actual": "Case Status stayed New",
+           "details": "Case 35820996 was created but Status stayed New after 5/5 polls (~80s). Query: SELECT Id, Status FROM Case WHERE Id = '500W400000lBe7BIAS'"
+         }
        }
      ],
      "rootCauses": [
@@ -687,16 +718,27 @@ After displaying the in-chat summary, **always** generate a downloadable PDF rep
      ]
    }
    ```
-
    Field notes:
    - **`instanceUrl`**: The Lightning base URL for the target org. Used to generate clickable Case links in the PDF. Derive from the SF CLI org alias mapping (e.g., DEV → `https://asu--dev.sandbox.lightning.force.com`).
-   - **`caseId`**: The 18-character Salesforce Case ID found during verification. Set to `null` if no Case was found or the test errored before querying.
-   - **`caseNumber`**: The human-readable Case Number. Set to `null` if unavailable.
-   - The PDF renders each `caseId` as a clickable hyperlink to `{instanceUrl}/lightning/r/Case/{caseId}/view`.
-
+   - **`summary`** (optional): A plain-language description of the test. Normally leave it out: the report reads the `plainSummary` field from the matching `tests/cases/test-<id>-*.json` and falls back to the test `name` if that is missing. Set it only to override.
+   - **`cases[]`**: Every Case the test created or checked, in the order found. Each entry has `caseId` (18-character ID), `caseNumber` (human-readable; `null` if unavailable) and an optional `label` (short text such as "first email" or "precondition Case"). Use an empty array (or omit `cases`) if no Case was found or the test errored before querying.
+   - **`failure`** (FAIL and ERROR only): structured details the PDF renders under the title and description instead of Case links.
+     - **`expected`**: what the test expected, in plain words.
+     - **`actual`**: what was actually found.
+     - **`details`**: debug context, such as the SOQL that failed or returned the unexpected result, polling attempts, and observations like "Case was created but Status stayed New". A string, or an array of strings (one line each).
+     - Record Case numbers and IDs worth investigating inside `details`.
+   - **`note`** (legacy, optional): free-form text. Still rendered: on a PASS as a note line, and on a FAIL/ERROR without a `failure` object as its details. Prefer `failure` for new sessions.
+   - **`caseId` / `caseNumber`** (legacy, optional): the old single-Case fields on a result. Session files that only have these still render as a one-entry `cases` list. Do not write them in new sessions; use `cases`.
+   - The PDF renders each Case in `cases` on a passing test as a clickable hyperlink to `{instanceUrl}/lightning/r/Case/{caseId}/view`. Failing tests show their `failure` deep dive in place of Case links.
 2. **Generate the PDF**:
    ```zsh
    node src/report-generator.js --input generated-emails/session-<date>.json --output generated-emails/test-report-<ENV>-<YYYY-MM-DD>.pdf
+   ```
+
+   By default the PDF lists **all** Case links for each passing test. If the user asked to minimize the links for this run, add `--links first` (shows only the first Case link per test). Ask only if the user has not already said.
+
+   ```zsh
+   node src/report-generator.js --input generated-emails/session-<date>.json --output generated-emails/test-report-<ENV>-<YYYY-MM-DD>.pdf --links first
    ```
 
 3. **Report the file location** to the user:
@@ -720,7 +762,7 @@ This agent orchestrates the following existing Node.js modules. Do NOT reimpleme
 | `src/config-loader.js` | Load and validate environment config | `node src/config-loader.js --env <ENV> --config <path> --credentials <path>` |
 | `src/eml-generator.js` | Generate .eml test files (deprecated — use smtp-sender) | `node src/eml-generator.js --test-case <tc> --env-config <ec> --output <dir>` |
 | `src/smtp-sender.js` | Send test emails via SMTP | `node src/smtp-sender.js --test-case <tc> --env-config <ec> --credentials <cr> --env <ENV> [--mode standard\|manipulated]` |
-| `src/report-generator.js` | Generate PDF session report | `node src/report-generator.js --input <session.json> --output <report.pdf>` |
+| `src/report-generator.js` | Generate PDF session report | `node src/report-generator.js --input <session.json> --output <report.pdf> [--links all\|first]` |
 
 **smtp-sender modes:**
 - `--mode standard` (default): Sends via `standardSmtp` config (smtp.gmail.com). Used for all tests except 22/23.

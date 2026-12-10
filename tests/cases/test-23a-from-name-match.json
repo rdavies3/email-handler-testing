@@ -3,6 +3,7 @@
   "name": "Matching From Name with alternate contact associates correctly",
   "category": "contact-matching",
   "description": "Verifies that when a manipulated From Name matches a different Contact's FirstName and LastName (alternate sender/contact), the Case ContactId references that matching Contact",
+  "plainSummary": "Same as 22A with a second sender: a matching From Name links the right Contact.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-23A-{{timestamp}}",

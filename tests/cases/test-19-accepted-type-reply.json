@@ -2,7 +2,8 @@
   "id": "19",
   "name": "Accepted attachment type on reply stored with no rejection",
   "category": "attachments",
-  "description": "Verifies that when a reply to an existing Case includes an attachment with a valid file type, the attachment is stored as an Attachment record linked to the EmailMessage, no rejection email is sent, and no new Case is created",
+  "description": "Verifies that when a reply to an existing Case includes an attachment with a valid file type, the attachment is stored as a Lightning file (ContentVersion) linked to the EmailMessage via ContentDocumentLink, no rejection email is sent, and no new Case is created",
+  "plainSummary": "Replies to a Case with an accepted file type and checks the file is stored and no rejection is sent.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Re: Test-19-{{timestamp}} {{thread_id}}",
@@ -36,30 +37,53 @@
         "object": "Case",
         "filter": "Subject = 'Test-19-{{timestamp}}'",
         "assertions": [
-          { "field": "Subject", "operator": "equals", "value": "Test-19-{{timestamp}}" },
-          { "field": "Id", "operator": "not_null" }
+          {
+            "field": "Subject",
+            "operator": "equals",
+            "value": "Test-19-{{timestamp}}"
+          },
+          {
+            "field": "Id",
+            "operator": "not_null"
+          }
         ]
       },
       {
-        "object": "Attachment",
-        "filter": "ParentId = '{{caseId}}'",
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
         "assertions": [
-          { "field": "Name", "operator": "equals", "value": "test-small.txt" },
-          { "field": "BodyLength", "operator": "equals", "value": 524288 }
+          {
+            "field": "ContentDocument.Title",
+            "operator": "equals",
+            "value": "test-small.txt"
+          },
+          {
+            "field": "ContentDocument.ContentSize",
+            "operator": "equals",
+            "value": 524288
+          }
         ]
       },
       {
         "object": "EmailMessage",
-        "filter": "ParentId = '{{caseId}}' AND Status = '3'",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
         "assertions": [
-          { "field": "recordCount", "operator": "equals", "value": 0 }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 0
+          }
         ]
       },
       {
         "object": "Case",
         "filter": "Subject LIKE '%Test-19-{{timestamp}}%'",
         "assertions": [
-          { "field": "recordCount", "operator": "equals", "value": 1 }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
         ]
       }
     ]

@@ -109,6 +109,11 @@ function validateEnvConfig(config, envName) {
           errors.push('timing.retryInterval must be a number >= 2');
         }
       }
+      if (config.timing.bodySizePollWindow !== undefined) {
+        if (typeof config.timing.bodySizePollWindow !== 'number' || config.timing.bodySizePollWindow < 30) {
+          errors.push('timing.bodySizePollWindow must be a number >= 30');
+        }
+      }
     }
   }
 
@@ -213,6 +218,7 @@ function resolveConfig(config, credentials, envName) {
       initialDelay: (config.timing && config.timing.initialDelay) || 30,
       maxRetries: (config.timing && config.timing.maxRetries) || 5,
       retryInterval: (config.timing && config.timing.retryInterval) || 10,
+      bodySizePollWindow: (config.timing && config.timing.bodySizePollWindow) || 300,
     },
     categories: config.categories || {},
     senderEmail: credentials.senderEmail || null,

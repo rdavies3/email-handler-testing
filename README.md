@@ -89,9 +89,9 @@ npm install
 # The Kiro setup agent walks you through this interactively
 
 # 4. Authenticate SF CLI to your sandbox(es)
-sf org login web --alias EntDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
-sf org login web --alias EntQaSB --instance-url https://asu--qa.sandbox.my.salesforce.com/
-sf org login web --alias EntUatSB --instance-url https://asu--uat.sandbox.my.salesforce.com/
+sf org login web --alias entDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
+sf org login web --alias entQaSB --instance-url https://asu--qa.sandbox.my.salesforce.com/
+sf org login web --alias entUatSB --instance-url https://asu--uat.sandbox.my.salesforce.com/
 
 # 5. Run tests interactively via Kiro test execution agent
 # Or run a single test directly:
@@ -152,7 +152,7 @@ Each environment (DEV, QA, UAT) has:
 | `orgWideEmailAddress` | Org-wide email (used for loop prevention) |
 | `acceptedAttachmentTypes` | File extensions the handler accepts |
 | `spamFilterTerms` | Keywords that block Case creation |
-| `timing` | `initialDelay`, `maxRetries`, `retryInterval` for polling |
+| `timing` | `initialDelay`, `maxRetries`, `retryInterval` for polling. Optional `bodySizePollWindow` (seconds, default 300, minimum 30) is the longer total poll window for body-size tests 30-35, whose emails lag about 5 minutes in the Salesforce queue. When absent, the default of 300 applies. |
 
 #### Email Address Convention
 
@@ -166,9 +166,9 @@ Each environment (DEV, QA, UAT) has:
 
 | Environment | Alias | Login URL |
 |-------------|-------|-----------|
-| DEV | EntDevSB | https://asu--dev.sandbox.my.salesforce.com/ |
-| QA | EntQaSB | https://asu--qa.sandbox.my.salesforce.com/ |
-| UAT | EntUatSB | https://asu--uat.sandbox.my.salesforce.com/ |
+| DEV | entDevSB | https://asu--dev.sandbox.my.salesforce.com/ |
+| QA | entQaSB | https://asu--qa.sandbox.my.salesforce.com/ |
+| UAT | entUatSB | https://asu--uat.sandbox.my.salesforce.com/ |
 
 ### Validating Configuration
 
@@ -190,12 +190,12 @@ node src/config-loader.js --env DEV \
 
 ```bash
 # Authenticate to each sandbox (use the instance URL for your sandbox)
-sf org login web --alias EntDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
-sf org login web --alias EntQaSB --instance-url https://asu--qa.sandbox.my.salesforce.com/
-sf org login web --alias EntUatSB --instance-url https://asu--uat.sandbox.my.salesforce.com/
+sf org login web --alias entDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
+sf org login web --alias entQaSB --instance-url https://asu--qa.sandbox.my.salesforce.com/
+sf org login web --alias entUatSB --instance-url https://asu--uat.sandbox.my.salesforce.com/
 
 # Verify authentication
-sf org display --target-org EntDevSB --json
+sf org display --target-org entDevSB --json
 ```
 
 ### Email-to-Case Routing
@@ -214,11 +214,11 @@ Several tests require specific Contacts:
 # Create Contacts for contact-matching tests (22/23)
 sf data create record --sobject Contact \
   --values "FirstName='Test' LastName='Contact Alpha' Email='salesforce@carl.me'" \
-  --target-org EntDevSB
+  --target-org entDevSB
 
 sf data create record --sobject Contact \
   --values "FirstName='Test' LastName='Contact Beta' Email='salesforce@carl.me'" \
-  --target-org EntDevSB
+  --target-org entDevSB
 ```
 
 ### Org-Wide Email Address
@@ -308,7 +308,7 @@ The `timestamp` and `subject` fields allow immediate SOQL verification without g
 
 ```bash
 sf data query --query "SELECT Id, Subject FROM Case WHERE Subject = 'Test-04-1784847763576'" \
-  --target-org EntDevSB --json
+  --target-org entDevSB --json
 ```
 
 ### Interactive Test Execution (Kiro Agent)
@@ -351,26 +351,28 @@ After sending an email, the framework queries Salesforce to verify the handler p
 
 ```bash
 sf data query --query "SELECT Id, Subject, CaseNumber FROM Case WHERE Subject = 'Test-XX-{{timestamp}}'" \
-  --target-org EntDevSB --json
+  --target-org entDevSB --json
 ```
 
 ### Attachment Verification
 
-**Important:** The handler stores attachments as `Attachment` records on the **Case** (not on the EmailMessage). This is a key distinction:
+**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. They are not linked to the Case itself and they are no longer legacy `Attachment` records. This was observed in QA (handler modified 2026-10-21). The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
 
 ```sql
--- CORRECT: Attachments are children of the Case
-SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
+-- CORRECT: files are linked to the EmailMessage(s) on the Case
+SELECT ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.ContentSize
+FROM ContentDocumentLink
+WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')
 
--- WRONG: Attachments are NOT on the EmailMessage
-SELECT Id FROM Attachment WHERE ParentId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')
+-- Not used any more (legacy): Attachment records on the Case
+SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
 ```
 
-The `EmailMessage.HasAttachment` field will show `false` even when attachments exist on the Case. Always query `Attachment WHERE ParentId = CaseId` directly.
+`ContentDocument.Title` includes the file extension (for example `test-small.txt`), and `ContentDocument.ContentSize` is the size in bytes. Filtered attachments (`.p7s`) and rejected types produce no `ContentDocumentLink` rows, so those tests assert a count of 0. `ContentDocumentLink` on the Case id returned 0 rows in every test, so do not query the Case directly. The test case JSON files use `"object": "ContentDocumentLink"` with this filter; assertion fields may use relationship paths such as `ContentDocument.Title`.
 
 #### Inline Images (CID)
 
-Inline images embedded via `cid:` references in HTML are **not** stored as Attachment records. Only MIME-attached files are extracted by the handler. This is confirmed handler behavior (Test 06).
+The framework's SMTP sender ignores `inlineImages`, so test 06 sends the PNG as a regular attachment (no `cid:` reference). Test 06 therefore checks file storage only and does not exercise inline-image extraction.
 
 ### Threading Verification
 
@@ -399,10 +401,10 @@ Salesforce processing takes 15-60 seconds. The framework uses:
 
 ```bash
 # Re-authenticate
-sf org login web --alias EntDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
+sf org login web --alias entDevSB --instance-url https://asu--dev.sandbox.my.salesforce.com/
 
 # Verify
-sf org display --target-org EntDevSB --json
+sf org display --target-org entDevSB --json
 ```
 
 ### SMTP Connection Timeout
@@ -434,14 +436,14 @@ node src/config-resolver.js --validate
 
 ### Attachments Not Found in Verification
 
-If SOQL returns no attachments, ensure you're querying the **Case** as ParentId:
-
+If a query finds no attachments, check the storage model of the org. Newer handlers link files to the **EmailMessage**, older ones write `Attachment` records on the **Case**:
 ```bash
-# First get the Case ID
-sf data query --query "SELECT Id FROM Case WHERE Subject = 'Test-15-...'" --target-org EntDevSB --json
-
-# Then query Attachments on the Case (NOT the EmailMessage)
-sf data query --query "SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'" --target-org EntDevSB --json
+# Get the Case ID
+sf data query --query "SELECT Id FROM Case WHERE Subject = 'Test-15-...'" --target-org entQaSB --json
+# Newer handler: files linked to the EmailMessage
+sf data query --query "SELECT ContentDocument.Title, ContentDocument.ContentSize FROM ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')" --target-org entQaSB --json
+# Older handler: legacy Attachment records on the Case
+sf data query --query "SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'" --target-org entDevSB --json
 ```
 
 ### Body-Size Tests Processing Slowly
@@ -463,7 +465,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 02 | basic-creation | Empty body creates Case with subject | standard | None |
 | 03 | basic-creation | Empty subject → "Email Received From: sender" | standard | None |
 | 04 | basic-creation | Text body stored in Case.Description | standard | None |
-| 05 | basic-creation | Attachments stored as Attachment records on Case | standard | None |
+| 05 | basic-creation | Attachments stored as files linked to the EmailMessage | standard | None |
 | 06 | basic-creation | Inline images (CID) — NOT stored by handler | standard | None |
 | 07 | lifecycle | Reply to closed Case — creates new Case | standard | Closed Case precondition |
 | 08 | lifecycle | Reply to open Case — status transition | standard | Open Case precondition |
@@ -473,11 +475,11 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 12 | duplicates | Same subject, diff body → 2 Cases | standard | None |
 | 13 | duplicates | Diff subject, same body → 2 Cases | standard | None |
 | 14 | duplicates | Same content, diff senders → 2 Cases | **manipulated** | None |
-| 15 | attachments | Small .txt attachment stored on Case | standard | Generated test files |
-| 16 | attachments | Large .pdf attachment stored on Case | standard | Generated test files |
+| 15 | attachments | Small .txt attachment stored as file on EmailMessage | standard | Generated test files |
+| 16 | attachments | Large .pdf attachment stored as file on EmailMessage | standard | Generated test files |
 | 17 | attachments | .p7s attachment silently dropped | standard | Generated test files |
 | 18 | attachments | Rejected type (.xyz) on reply → email dropped | standard | Case precondition |
-| 19 | attachments | Accepted type (.txt) on reply → stored on Case | standard | Case precondition |
+| 19 | attachments | Accepted type (.txt) on reply → stored as file on EmailMessage | standard | Case precondition |
 | 20 | attachments | .p7s dropped, valid attachment kept | standard | Generated test files |
 | 21 | spam-filter | Spam term in subject blocks Case creation | standard | Spam filter records |
 | 22A | contact-matching | Matching From Name → correct Contact | **manipulated** | Contact precondition |
@@ -552,24 +554,35 @@ email-handler-testing/
 After a test session, the framework generates a PDF report from a session JSON file.
 
 ### Session JSON File
-
 The session JSON (`generated-emails/session-YYYY-MM-DD.json`) captures all test results and is the input to the PDF generator. Structure:
-
 ```json
 {
   "environment": "DEV",
-  "orgAlias": "EntDevSB",
+  "orgAlias": "entDevSB",
   "instanceUrl": "https://asu--dev.sandbox.lightning.force.com",
   "date": "2026-07-23",
   "duration": "~40 minutes",
   "results": [
     {
-      "id": "02",
-      "name": "Empty body creates case with subject",
+      "id": "11",
+      "name": "Exact duplicate email creates only one Case",
       "status": "PASS",
-      "caseId": "500W400000lC7c9IAC",
-      "caseNumber": "35821079",
-      "note": null
+      "cases": [
+        { "caseId": "500W400000lC7c9IAC", "caseNumber": "35821079", "label": "the single Case" }
+      ]
+    },
+    {
+      "id": "08",
+      "name": "Reply to open Case updates status to Customer Replied",
+      "status": "FAIL",
+      "cases": [
+        { "caseId": "500W400000lC7caIAC", "caseNumber": "35821080" }
+      ],
+      "failure": {
+        "expected": "Case Status equals Customer Replied",
+        "actual": "Case Status stayed New",
+        "details": "Case 35821080 was created but Status stayed New after 5/5 polls. Query: SELECT Id, Status FROM Case WHERE Id = '500W400000lC7caIAC'"
+      }
     }
   ],
   "rootCauses": [
@@ -581,23 +594,27 @@ The session JSON (`generated-emails/session-YYYY-MM-DD.json`) captures all test 
   ]
 }
 ```
-
 | Field | Description |
 |-------|-------------|
 | `environment` | Target environment name (DEV, QA, UAT) |
 | `orgAlias` | SF CLI alias used for queries |
-| `instanceUrl` | Lightning base URL — used to generate clickable Case links in the PDF |
+| `instanceUrl` | Lightning base URL, used to generate clickable Case links in the PDF |
 | `date` | Session date (YYYY-MM-DD) |
 | `duration` | Approximate session duration |
 | `results[]` | Array of per-test outcomes |
 | `results[].id` | Test ID (e.g., "02", "22A") |
+| `results[].name` | Test title shown in the PDF |
 | `results[].status` | "PASS", "FAIL", or "ERROR" |
-| `results[].caseId` | 18-char Salesforce Case ID (null if no Case found) |
-| `results[].caseNumber` | Human-readable Case Number (null if unavailable) |
-| `results[].note` | Optional context about the result |
+| `results[].summary` | Optional plain-language description. Normally omitted: the PDF reads `plainSummary` from the matching `tests/cases/test-<id>-*.json`, and falls back to `name` if that is missing |
+| `results[].cases[]` | Every Case the test created or checked. Each has `caseId` (18-char ID), `caseNumber`, and an optional `label`. Empty or omitted if no Case was found |
+| `results[].failure` | FAIL/ERROR only. `expected` (what the test wanted), `actual` (what was found), `details` (debug context: the failed SOQL, polling attempts, observations such as "Case was created but Status stayed New"; a string or an array of lines) |
+| `results[].note` | Legacy free-form text. Shown as a note on a PASS, and as the details of a FAIL/ERROR that has no `failure` object |
+| `results[].caseId`, `results[].caseNumber` | Legacy single-Case fields. Old session files that only have these still render as a one-entry `cases` list |
 | `rootCauses[]` | Grouped failure analysis |
 
-The PDF renders each `caseId` as a clickable hyperlink to `{instanceUrl}/lightning/r/Case/{caseId}/view`.
+Every test in `tests/cases/*.json` carries a `plainSummary` field: a one-sentence description written for a Salesforce admin. The technical `description` field is not used in the report.
+
+Passing tests link to each Case as `{instanceUrl}/lightning/r/Case/{caseId}/view`. Failing tests show the `failure` deep dive in place of Case links.
 
 ### Generating the PDF
 
@@ -607,6 +624,17 @@ node src/report-generator.js \
   --output generated-emails/test-report-DEV-2026-07-23.pdf
 ```
 
+Case links: by default every Case link is shown for each passing test. To show only the first link per test, add `--links first`:
+
+```bash
+node src/report-generator.js \
+  --input generated-emails/session-2026-07-23.json \
+  --output generated-emails/test-report-DEV-2026-07-23.pdf \
+  --links first
+```
+
+From code: `generateReport(sessionData, outputPath, { links: 'all' | 'first' })`.
+
 ### Output Location
 
 Both files live in `generated-emails/` which is gitignored:
@@ -615,8 +643,9 @@ Both files live in `generated-emails/` which is gitignored:
 
 The PDF includes:
 - Pass/fail summary with counts
-- Per-test results table with Case numbers
-- Clickable links to each Case in Salesforce Lightning
+- One block per test: title, plain-language description, result
+- Passing tests: clickable links to every Case in Salesforce Lightning (or only the first with `--links first`)
+- Failing tests: expected, actual and details instead of Case links
 - Root cause analysis section grouping related failures
 
 ---

@@ -3,6 +3,7 @@
   "name": "Thread ID in body associates email with existing Case",
   "category": "threading",
   "description": "Verifies that when an email body contains a valid Case_Thread_ID referencing a pre-existing Case, the email is threaded to that Case and no new Case is created",
+  "plainSummary": "Sends an email with an existing Case's thread ID in the body and checks it attaches to that Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-25-{{timestamp}} Unrelated Subject",
@@ -19,7 +20,7 @@
       "fields": {
         "Subject": "Test-25-{{timestamp}} Original Case",
         "Status": "New",
-        "Origin": "Email"
+        "Origin__c": "Email"
       },
       "outputs": ["caseId", "thread_id"]
     }

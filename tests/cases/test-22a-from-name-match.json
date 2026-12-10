@@ -3,6 +3,7 @@
   "name": "Matching From Name associates correct Contact",
   "category": "contact-matching",
   "description": "Verifies that when a manipulated From Name matches an existing Contact's FirstName and LastName, the Case ContactId references that Contact",
+  "plainSummary": "Sends an email whose From Name matches a Contact and checks that Contact is linked to the Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-22A-{{timestamp}}",

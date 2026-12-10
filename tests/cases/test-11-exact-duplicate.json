@@ -3,6 +3,7 @@
   "name": "Exact duplicate email creates only one Case",
   "category": "duplicates",
   "description": "Verifies that two identical emails (same subject, body, and sender) sent within 60 seconds result in only one Case being created due to deduplication logic.",
+  "plainSummary": "Sends the same email twice within a minute and checks only one Case is created.",
   "emails": [
     {
       "to": "{{primary_email}}",

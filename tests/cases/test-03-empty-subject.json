@@ -3,6 +3,7 @@
   "name": "Empty subject creates case with sender-based subject",
   "category": "basic-creation",
   "description": "Verifies that an email with an empty subject creates a Case record with subject set to 'Email Received From: <sender email address>'",
+  "plainSummary": "Sends an email with no subject and checks a Case is still created, with a subject built from the sender.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "",

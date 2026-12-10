@@ -1,8 +1,9 @@
 {
   "id": "17",
-  "name": "p7s attachment dropped with no Attachment record",
+  "name": "p7s attachment dropped with no file stored",
   "category": "attachments",
-  "description": "Verifies that an email with a .p7s file attachment creates a Case but the .p7s attachment is silently dropped — no Attachment record is created and no rejection email is sent",
+  "description": "Verifies that an email with a .p7s file attachment creates a Case but the .p7s attachment is silently dropped — no file (ContentDocumentLink) is created and no rejection email is sent",
+  "plainSummary": "Sends an email with a .p7s signature file and checks the signature is dropped and not stored.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-17-{{timestamp}}",
@@ -40,8 +41,8 @@
         ]
       },
       {
-        "object": "Attachment",
-        "filter": "ParentId = '{{caseId}}'",
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
         "assertions": [
           { "field": "recordCount", "operator": "equals", "value": 0 }
         ]

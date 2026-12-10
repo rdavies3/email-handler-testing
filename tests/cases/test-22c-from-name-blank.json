@@ -3,6 +3,7 @@
   "name": "Blank From Name uses email-only contact match",
   "category": "contact-matching",
   "description": "Verifies that when the From Name is blank, the Case ContactId references a Contact matched by email address with no name-based filtering",
+  "plainSummary": "Sends an email with a blank From Name and checks the Contact is found by email address.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-22C-{{timestamp}}",

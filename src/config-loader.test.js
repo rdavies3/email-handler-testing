@@ -229,6 +229,19 @@ describe('validateEnvConfig', () => {
     expect(errors.some(e => e.includes('maxRetries'))).toBe(true);
   });
 
+  it('returns error when timing.bodySizePollWindow is below minimum', () => {
+    const config = { ...validEnvConfig, timing: { initialDelay: 30, maxRetries: 5, retryInterval: 10, bodySizePollWindow: 10 } };
+    const errors = validateEnvConfig(config, 'DEV');
+    expect(errors.some(e => e.includes('bodySizePollWindow'))).toBe(true);
+  });
+
+  it('accepts a valid timing.bodySizePollWindow and an absent one', () => {
+    const withIt = { ...validEnvConfig, timing: { initialDelay: 30, maxRetries: 5, retryInterval: 10, bodySizePollWindow: 600 } };
+    expect(validateEnvConfig(withIt, 'DEV').some(e => e.includes('bodySizePollWindow'))).toBe(false);
+    expect(resolveConfig(withIt, validCredentials, 'DEV').timing.bodySizePollWindow).toBe(600);
+    expect(validateEnvConfig(validEnvConfig, 'DEV').some(e => e.includes('bodySizePollWindow'))).toBe(false);
+  });
+
   it('returns error when timing.retryInterval is below minimum', () => {
     const config = { ...validEnvConfig, timing: { initialDelay: 30, maxRetries: 5, retryInterval: 1 } };
     const errors = validateEnvConfig(config, 'DEV');
@@ -371,6 +384,7 @@ describe('resolveConfig', () => {
     expect(resolved.timing.initialDelay).toBe(30);
     expect(resolved.timing.maxRetries).toBe(5);
     expect(resolved.timing.retryInterval).toBe(10);
+    expect(resolved.timing.bodySizePollWindow).toBe(300);
     expect(resolved.smtp.manipulated.host).toBe('smtp.example.com');
     expect(resolved.smtp.standard.host).toBe('smtp.gmail.com');
     expect(resolved.senderEmail).toBe('tester@example.com');

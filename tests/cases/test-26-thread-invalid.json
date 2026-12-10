@@ -3,6 +3,7 @@
   "name": "Invalid thread ID creates new Case",
   "category": "threading",
   "description": "Verifies that when an email contains a syntactically valid but non-existent Case_Thread_ID, a new Case is created",
+  "plainSummary": "Sends an email with a thread ID that matches no Case and checks a new Case is created.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-26-{{timestamp}} ref:_00000000._00000000:ref",

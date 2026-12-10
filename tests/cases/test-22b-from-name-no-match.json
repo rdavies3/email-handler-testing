@@ -3,6 +3,7 @@
   "name": "Non-matching From Name falls back to email-only match",
   "category": "contact-matching",
   "description": "Verifies that when a manipulated From Name does not match any Contact's FirstName and LastName, the Case ContactId references a Contact matched by email address only",
+  "plainSummary": "Sends an email whose From Name matches no Contact and checks the Contact is found by email address instead.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-22B-{{timestamp}}",

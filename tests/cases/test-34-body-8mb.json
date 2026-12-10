@@ -3,6 +3,7 @@
   "name": "Email body ~8MB observes behavior at size boundary",
   "category": "body-size",
   "description": "Verifies behavior when an email with a body of approximately 8MB (8,388,608 bytes) is sent. Records whether a Case is created or the email is rejected, and reports the observed outcome. This test may succeed or fail depending on Salesforce limits.",
+  "plainSummary": "Sends an email with a body of about 8 MB to see how the handler behaves near its size limit.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-34-{{timestamp}}",

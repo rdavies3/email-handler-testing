@@ -3,6 +3,7 @@
   "name": "Reply threads to existing Case without creating new Case",
   "category": "lifecycle",
   "description": "Verifies that a reply email with a valid Case_Thread_ID is threaded to the existing Case and no new Case is created",
+  "plainSummary": "Replies to an existing Case and checks the reply attaches to it without creating a new Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Re: Test-09-{{timestamp}} ref:{{thread_id}}",

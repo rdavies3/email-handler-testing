@@ -244,6 +244,23 @@ function createTransport(smtpConfig) {
 }
 
 /**
+ * Convert emailProperties.inlineImages into nodemailer CID attachments.
+ * @param {Array|undefined} inlineImages - Entries with filename, path, contentType, contentId
+ * @returns {object[]} Nodemailer attachment objects (empty if none)
+ */
+function buildInlineAttachments(inlineImages) {
+  if (!Array.isArray(inlineImages)) return [];
+  return inlineImages.map((img) => {
+    const att = { filename: img.filename || (img.path ? path.basename(img.path) : 'image'), cid: img.contentId };
+    if (img.path) att.path = img.path;
+    else att.content = img.content || '';
+    if (img.contentType) att.contentType = img.contentType;
+    att.contentDisposition = 'inline';
+    return att;
+  });
+}
+
+/**
  * Send an email via SMTP (standard or manipulated).
  * @param {object} options
  * @param {object} options.smtpConfig - SMTP credentials (standard or manipulated)
@@ -318,6 +335,12 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
       }
       return { filename: att.filename || 'attachment', content: att.content || '' };
     });
+  }
+
+  // Add inline images as CID attachments
+  const inlineAttachments = buildInlineAttachments(emailProps.inlineImages);
+  if (inlineAttachments.length > 0) {
+    mailOptions.attachments = (mailOptions.attachments || []).concat(inlineAttachments);
   }
 
   const transport = createTransport(smtpConfig);
@@ -507,6 +530,7 @@ module.exports = {
   resolveRecipientAddress,
   buildFromHeader,
   createTransport,
+  buildInlineAttachments,
   sendEmail,
   classifyError,
 };

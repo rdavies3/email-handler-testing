@@ -3,6 +3,7 @@
   "name": "Reply to open Case updates status to Customer Replied",
   "category": "lifecycle",
   "description": "Verifies that replying to an open Case with a valid Case_Thread_ID changes the Case status to Customer Replied",
+  "plainSummary": "Replies to an open Case and checks its Status changes to Customer Replied.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Re: Test-08-{{timestamp}} ref:{{thread_id}}",

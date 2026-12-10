@@ -94,6 +94,12 @@
           "minimum": 2,
           "default": 10,
           "description": "Seconds between retry attempts"
+        },
+        "bodySizePollWindow": {
+          "type": "number",
+          "minimum": 30,
+          "default": 300,
+          "description": "Optional. Total seconds to keep polling for body-size category tests (30-35), whose emails lag in the Salesforce queue. Overrides the normal maxRetries x retryInterval window for those tests."
         }
       },
       "additionalProperties": false

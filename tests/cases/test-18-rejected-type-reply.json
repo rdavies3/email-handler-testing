@@ -2,7 +2,8 @@
   "id": "18",
   "name": "Rejected attachment type on reply sends rejection email",
   "category": "attachments",
-  "description": "Verifies that when a reply to an existing Case includes an attachment with a file type not in the accepted types list, a rejection email is sent to the sender and no Attachment record is created",
+  "description": "Verifies that when a reply to an existing Case includes an attachment with a file type not in the accepted types list, a rejection email is sent to the sender and no file (ContentDocumentLink) is created",
+  "plainSummary": "Replies to a Case with a file type the handler does not accept and checks a rejection email is sent.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Re: Test-18-{{timestamp}} {{thread_id}}",
@@ -22,10 +23,19 @@
   "sendMethod": "eml",
   "preconditions": [
     {
+      "type": "ensure-contact",
+      "fields": {
+        "FirstName": "Test",
+        "LastName": "Reply18",
+        "Email": "{{sender_email}}"
+      }
+    },
+    {
       "type": "create-case",
       "fields": {
         "Subject": "Test-18-{{timestamp}}",
-        "Status": "New"
+        "Status": "New",
+        "ContactId": "{{contactId}}"
       }
     }
   ],
@@ -36,22 +46,48 @@
         "object": "Case",
         "filter": "Subject = 'Test-18-{{timestamp}}'",
         "assertions": [
-          { "field": "Subject", "operator": "equals", "value": "Test-18-{{timestamp}}" },
-          { "field": "Id", "operator": "not_null" }
+          {
+            "field": "Subject",
+            "operator": "equals",
+            "value": "Test-18-{{timestamp}}"
+          },
+          {
+            "field": "Id",
+            "operator": "not_null"
+          }
         ]
       },
       {
-        "object": "Attachment",
-        "filter": "ParentId = '{{caseId}}'",
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
         "assertions": [
-          { "field": "recordCount", "operator": "equals", "value": 0 }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 0
+          }
         ]
       },
       {
         "object": "EmailMessage",
-        "filter": "ParentId = '{{caseId}}' AND Status = '3'",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
         "assertions": [
-          { "field": "Id", "operator": "not_null" }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "object": "LostEmail__c",
+        "filter": "Subject__c LIKE '%Test-18-{{timestamp}}%'",
+        "assertions": [
+          {
+            "field": "Cause__c",
+            "operator": "contains",
+            "value": "Attachment is invalid"
+          }
         ]
       }
     ]

@@ -3,6 +3,7 @@
   "name": "Marketing Cloud RMM email creates Case with correct routing",
   "category": "sfmc",
   "description": "Verifies that emails sent through Marketing Cloud RMM with differently formatted From addresses create Cases correctly. Tests that Initial Request Sent To Addresses shows the formatted @asu.edu address, email body is in Case Description, and auto-response is not triggered (CAR for MC address has no auto-response configured).",
+  "plainSummary": "Checks that a Marketing Cloud (RMM) email arrives as a Case routed to the right queue.",
   "sendMethod": "sfmc",
   "sfmcVariants": [
     {

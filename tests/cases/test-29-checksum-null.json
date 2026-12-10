@@ -3,6 +3,7 @@
   "name": "Existing Case with null checksum does not prevent new Case creation",
   "category": "checksum-null",
   "description": "Verifies that when a Case exists without a checksum value (created via SF CLI, bypassing email handler) and an email with identical subject and body is received, a new Case is still created because the null checksum does not match.",
+  "plainSummary": "Creates an older Case with no checksum, sends a new email, and checks a new Case is still created.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-29-Checksum-{{timestamp}}",
@@ -20,7 +21,7 @@
         "Subject": "Test-29-Checksum-{{timestamp}}",
         "Description": "This is the body for the checksum null handling test. It will be identical to the precondition Case content.",
         "Status": "New",
-        "Origin": "Web"
+        "Origin__c": "Web"
       }
     }
   ],

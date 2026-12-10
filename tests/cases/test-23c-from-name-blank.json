@@ -3,6 +3,7 @@
   "name": "Blank From Name with alternate sender uses email-only match",
   "category": "contact-matching",
   "description": "Verifies that when the From Name is blank and an alternate sender is used, the Case ContactId references a Contact matched by email address with no name-based filtering",
+  "plainSummary": "Same as 22C with a second sender: a blank From Name uses the email address match.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-23C-{{timestamp}}",

@@ -3,6 +3,7 @@
   "name": "Same subject but different body creates two Cases",
   "category": "duplicates",
   "description": "Verifies that two emails with the same subject but different body content are not treated as duplicates and result in two separate Cases.",
+  "plainSummary": "Sends two emails with the same subject but different bodies and checks two Cases are created.",
   "emails": [
     {
       "to": "{{primary_email}}",

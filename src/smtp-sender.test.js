@@ -14,6 +14,7 @@ const {
   resolveRecipientAddress,
   buildFromHeader,
   createTransport,
+  buildInlineAttachments,
   sendEmail,
   classifyError,
 } = smtpSender;
@@ -324,6 +325,28 @@ describe('smtp-sender', () => {
       expect(transport.options.greetingTimeout).toBe(30000);
       expect(transport.options.socketTimeout).toBe(30000);
       transport.close();
+    });
+  });
+
+  describe('buildInlineAttachments', () => {
+    it('returns empty array when inlineImages is missing or not an array', () => {
+      expect(buildInlineAttachments(undefined)).toEqual([]);
+      expect(buildInlineAttachments(null)).toEqual([]);
+    });
+
+    it('maps inline images to inline CID attachments', () => {
+      const result = buildInlineAttachments([
+        { filename: 'a.png', path: 'x/a.png', contentType: 'image/png', contentId: 'img-01' },
+      ]);
+      expect(result).toEqual([
+        { filename: 'a.png', cid: 'img-01', path: 'x/a.png', contentType: 'image/png', contentDisposition: 'inline' },
+      ]);
+    });
+
+    it('defaults filename from path', () => {
+      const [att] = buildInlineAttachments([{ path: 'x/b.png', contentId: 'c' }]);
+      expect(att.filename).toBe('b.png');
+      expect(att.cid).toBe('c');
     });
   });
 

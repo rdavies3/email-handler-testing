@@ -3,6 +3,7 @@
   "name": "Email body ~2MB creates Case and EmailMessage",
   "category": "body-size",
   "description": "Verifies that an email with a body of approximately 2MB (2,097,152 bytes) creates a Case and an associated EmailMessage record.",
+  "plainSummary": "Sends an email with a body of about 2 MB and checks a Case and email message are created.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-32-{{timestamp}}",

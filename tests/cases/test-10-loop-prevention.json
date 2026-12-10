@@ -3,6 +3,7 @@
   "name": "Loop prevention blocks Case creation from org-wide email sender",
   "category": "loop-prevention",
   "description": "Verifies that when the sender address matches the org-wide email address, no new Case is created (prevents infinite email loops)",
+  "plainSummary": "Sends an email from the org-wide address and checks no Case is created, so the system cannot loop with itself.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "from": "{{org_wide_email}}",

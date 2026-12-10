@@ -3,6 +3,7 @@
   "name": "Identical content from different senders creates two Cases",
   "category": "duplicates",
   "description": "Verifies that two emails with identical subject and body but sent from different senders are not treated as duplicates and result in two separate Cases.",
+  "plainSummary": "Sends identical emails from two different senders and checks two Cases are created.",
   "emails": [
     {
       "to": "{{primary_email}}",

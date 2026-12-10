@@ -3,6 +3,7 @@
   "name": "Non-matching From Name with alternate sender falls back to email match",
   "category": "contact-matching",
   "description": "Verifies that when a manipulated From Name does not match any Contact and an alternate sender is used, the Case ContactId references a Contact matched by email address only",
+  "plainSummary": "Same as 22B with a second sender: a non-matching From Name falls back to the email address match.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-23B-{{timestamp}}",

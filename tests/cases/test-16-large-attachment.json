@@ -1,8 +1,9 @@
 {
   "id": "16",
-  "name": "Large attachment stored as Attachment record",
+  "name": "Large attachment stored as file on the EmailMessage",
   "category": "attachments",
-  "description": "Verifies that an email with a large attachment (~5.5MB) creates a Case and stores the attachment as an Attachment record with the correct file size",
+  "description": "Verifies that an email with a large attachment (~5.5MB) creates a Case and stores the attachment as a Lightning file (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink with the correct file size",
+  "plainSummary": "Sends an email with a large attachment and checks the file is saved with its full size.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-16-{{timestamp}}",
@@ -40,11 +41,11 @@
         ]
       },
       {
-        "object": "Attachment",
-        "filter": "ParentId = '{{caseId}}'",
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
         "assertions": [
-          { "field": "Name", "operator": "equals", "value": "test-large.pdf" },
-          { "field": "BodyLength", "operator": "equals", "value": 5767168 }
+          { "field": "ContentDocument.Title", "operator": "equals", "value": "test-large.pdf" },
+          { "field": "ContentDocument.ContentSize", "operator": "equals", "value": 5767168 }
         ]
       }
     ]
