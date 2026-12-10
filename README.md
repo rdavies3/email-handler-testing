@@ -35,6 +35,8 @@ The rest of this README covers how things work under the hood — useful if you 
 - [Troubleshooting](#troubleshooting)
 - [Test Case Reference](#test-case-reference)
 - [Project Structure](#project-structure)
+- [PDF Reports](#pdf-reports)
+- [Building Your Own Test Framework](#building-your-own-test-framework)
 
 ---
 
@@ -648,6 +650,18 @@ The PDF includes:
 - Passing tests: clickable links to every Case in Salesforce Lightning (or only the first with `--links first`)
 - Failing tests: expected, actual and details instead of Case links
 - Root cause analysis section grouping related failures
+
+---
+
+## Building Your Own Test Framework
+
+Want a similar framework for a different inbound-email handler, org, or channel? The pattern is: send a real email over SMTP, wait, then verify the outcome with SOQL through SF CLI. The full guide is in [docs/building-your-own.md](docs/building-your-own.md). It covers:
+
+- The architecture (test case JSON, SMTP modes, external config, session JSON, PDF report, Kiro agent steering)
+- A step-by-step path: sandboxes and routing addresses, SF CLI aliases, config and credentials safety, writing test case JSON (template variables, preconditions, assertions, multi-email tests), new categories, report changes
+- What is ASU-specific and must be replaced, and what is reusable
+- Lessons learned (attachment storage model, Gmail From rewriting, duplicate detection, queue lag, checking field names with describe)
+- A checklist for adding a new test
 
 ---
 
