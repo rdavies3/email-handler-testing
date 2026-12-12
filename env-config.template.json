@@ -8,6 +8,8 @@
       },
       "orgAlias": "DevSandbox",
       "orgWideEmailAddress": "noreply-dev@example.com",
+      "senderEmailAlt": null,
+      "openCaseStatus": "Waiting on Customer",
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     },
@@ -19,6 +21,8 @@
       },
       "orgAlias": "QaSandbox",
       "orgWideEmailAddress": "noreply-qa@example.com",
+      "senderEmailAlt": null,
+      "openCaseStatus": "Waiting on Customer",
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     },
@@ -30,6 +34,8 @@
       },
       "orgAlias": "UatSandbox",
       "orgWideEmailAddress": "noreply-uat@example.com",
+      "senderEmailAlt": null,
+      "openCaseStatus": "Waiting on Customer",
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     }

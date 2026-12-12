@@ -539,6 +539,10 @@ Read the test case JSON file and present:
 > Description: {description}
 > Send method: {sendMethod}
 
+### Step 3.1b: Skip a test whose variables are not configured
+
+Before any precondition or send, read the resolved config (`node src/config-loader.js --env <ENV> ...`). If the test JSON contains `{{smtp_sender_email_alt}}` and `senderEmailAlt` is `null`, do NOT run preconditions or send. Record the test with `status: "SKIPPED"` and `failure.details` set to the reason (for example "senderEmailAlt is not configured for QA in env-config.json; tests 23A-23C need a second sender address"). `smtp-sender.js` enforces the same rule (exit code 4, `"status":"SKIPPED"`), so a SKIPPED result from the sender is recorded the same way. SKIPPED is neither a pass nor a failure; say so in the summary.
+
 ### Step 3.2: Handle Preconditions
 
 If the test has `preconditions` (e.g., creating a Case that must exist beforehand), handle them:
@@ -572,6 +576,7 @@ node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-conf
 - If this fails with exit code 2 (auth_failure): report the SMTP credential error and suggest checking the App Password.
 - If this fails with exit code 1 (connection_timeout): suggest checking network connectivity.
 - If this fails with exit code 3 (send_failure): report the error and offer to retry or skip.
+- If this exits with code 4 (SKIPPED): a required variable such as `senderEmailAlt` is not configured. Nothing was sent. Record the test as SKIPPED with the `reason` from the output (see Step 3.1b).
 
 ### Step 3.4: Wait for Salesforce Processing
 
@@ -599,6 +604,10 @@ Replace template variables in the SOQL:
 - `{{thread_id}}` → the thread ID from a precondition
 - `{{primary_email}}` → from loaded config
 - `{{org_wide_email}}` → from loaded config
+- `{{smtp_sender_email}}` and `{{sender_email}}` → `senderEmail` from the loaded config (the credentials sender)
+- `{{smtp_sender_email_alt}}` → `senderEmailAlt` from the loaded config (SKIPPED when null, Step 3.1b)
+- `{{open_case_status}}` → `openCaseStatus` from the loaded config (default `Waiting on Customer`)
+- `{{contactId}}` → the Contact Id from an `ensure-contact` precondition that lists `contactId` in `outputs`
 
 **Retry logic**: If the initial poll returns no results, retry up to `maxRetries` times (default 5) with `retryInterval` second intervals (default 10). For body-size tests (30-35), keep retrying until `bodySizePollWindow` seconds (default 300) have elapsed instead. Report the attempt number:
 

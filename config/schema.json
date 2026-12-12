@@ -49,6 +49,15 @@
               "maxLength": 256,
               "description": "Org-wide email address used for loop prevention testing"
             },
+            "senderEmailAlt": {
+              "type": ["string", "null"],
+              "maxLength": 256,
+              "description": "Optional. A second sender address (not the credentials senderEmail) used as the From address by tests 23A-23C. When null or absent those tests report SKIPPED. Needs the manipulated SMTP server. Variable: {{smtp_sender_email_alt}}."
+            },
+            "openCaseStatus": {
+              "type": ["string", "null"],
+              "description": "Optional. An open Case Status of the target org that is neither New nor Re-Opened; test 08 starts its Case in this status. Default 'Waiting on Customer' (unverified against the org picklist). Variable: {{open_case_status}}."
+            },
             "acceptedAttachmentTypes": {
               "type": "array",
               "items": {

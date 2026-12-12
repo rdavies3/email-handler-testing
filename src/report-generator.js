@@ -38,12 +38,14 @@ const STATUS_COLORS = {
   PASS: [34, 139, 34],   // Forest green
   FAIL: [220, 20, 60],   // Crimson
   ERROR: [255, 140, 0],  // Dark orange
+  SKIPPED: [100, 100, 100], // Grey
 };
 
 const STATUS_BACKGROUNDS = {
   PASS: '#e8f5e9',
   FAIL: '#fdecee',
   ERROR: '#fff4e5',
+  SKIPPED: '#f0f0f0',
 };
 
 const DEFAULT_TEST_CASES_DIR = path.resolve(__dirname, '..', 'tests', 'cases');
@@ -197,6 +199,7 @@ function generateReport(sessionData, outputPath, options = {}) {
   const passed = sessionData.results.filter(r => r.status === 'PASS').length;
   const failed = sessionData.results.filter(r => r.status === 'FAIL').length;
   const errors = sessionData.results.filter(r => r.status === 'ERROR').length;
+  const skipped = sessionData.results.filter(r => r.status === 'SKIPPED').length;
   const total = sessionData.results.length;
 
   doc.font('Helvetica-Bold');
@@ -204,6 +207,7 @@ function generateReport(sessionData, outputPath, options = {}) {
   doc.fillColor(...STATUS_COLORS.PASS).text(`Passed: ${passed}`, col1X + 80, infoY);
   doc.fillColor(...STATUS_COLORS.FAIL).text(`Failed: ${failed}`, col1X + 170, infoY);
   doc.fillColor(...STATUS_COLORS.ERROR).text(`Errors: ${errors}`, col1X + 260, infoY);
+  doc.fillColor(...STATUS_COLORS.SKIPPED).text(`Skipped: ${skipped}`, col1X + 350, infoY);
   doc.fillColor('#000000');
 
   doc.y = summaryY + 88;

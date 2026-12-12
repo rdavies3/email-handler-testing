@@ -152,9 +152,21 @@ Each environment (DEV, QA, UAT) has:
 | `emailAddresses.tertiary` | Tertiary routing address |
 | `orgAlias` | SF CLI alias for this org |
 | `orgWideEmailAddress` | Org-wide email (used for loop prevention) |
+| `senderEmailAlt` | Optional (`null` by default). A second sender address, used as the From address by tests 23A-23C (variable `{{smtp_sender_email_alt}}`). It must be a made-up or team-owned address you can send from through the `manipulated` SMTP server, never a real person's. **Required to run 23A-23C: when it is `null` or absent those tests report SKIPPED with the reason and nothing is sent.** |
+| `openCaseStatus` | Optional. An open Case Status of the target org that is neither `New` nor `Re-Opened`; test 08 creates its precondition Case in this status (variable `{{open_case_status}}`). Default `Waiting on Customer`, taken from the Confluence plan (test 17: "something like Waiting on Customer"). **Unverified against the org's Status picklist: set it to a real value if the default is not in the picklist.** |
 | `acceptedAttachmentTypes` | File extensions the handler accepts |
 | `spamFilterTerms` | Keywords that block Case creation |
 | `timing` | `initialDelay`, `maxRetries`, `retryInterval` for polling. Optional `bodySizePollWindow` (seconds, default 300, minimum 30) is the longer total poll window for body-size tests 30-35, whose emails lag about 5 minutes in the Salesforce queue. When absent, the default of 300 applies. |
+
+#### Template variables for senders and statuses
+
+| Variable | Value |
+|----------|-------|
+| `{{smtp_sender_email}}`, `{{sender_email}}` | `senderEmail` from `credentials.json` (the account the mail is sent from) |
+| `{{smtp_sender_email_alt}}` | `environments.<ENV>.senderEmailAlt` in `env-config.json`; tests that use it are SKIPPED when it is not set |
+| `{{open_case_status}}` | `environments.<ENV>.openCaseStatus` (default `Waiting on Customer`) |
+
+`node src/config-loader.js --env <ENV>` prints all of them (`senderEmail`, `senderEmailAlt`, `openCaseStatus`). `node src/smtp-sender.js` exits with code 4 and prints `"status":"SKIPPED"` and a `reason` when a test needs a variable that is not configured; it sends nothing.
 
 #### Email Address Convention
 

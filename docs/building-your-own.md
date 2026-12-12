@@ -123,6 +123,9 @@ A minimal test (`tests/cases/test-04-text-body.json`, trimmed):
 |----------|-------------|-------|
 | `{{timestamp}}` | smtp-sender (printed in its JSON output) | Epoch milliseconds, generated per run, so every run has a unique subject |
 | `{{primary_email}}`, `{{secondary_email}}`, `{{tertiary_email}}`, `{{org_wide_email}}` | smtp-sender, from `env-config.json` | Addresses for the target environment |
+| `{{smtp_sender_email}}`, `{{sender_email}}` | smtp-sender and the agent, from `credentials.json` `senderEmail` | The account the mail is sent from |
+| `{{smtp_sender_email_alt}}` | smtp-sender and the agent, from `environments.<ENV>.senderEmailAlt` | A second sender address. Optional: tests that use it are SKIPPED (exit code 4) when it is not set |
+| `{{open_case_status}}` | The agent, from `environments.<ENV>.openCaseStatus` | An open Case Status that is neither New nor Re-Opened (default `Waiting on Customer`) |
 | `{{caseId}}`, `{{thread_id}}`, `{{contactId}}` | The agent, from precondition outputs or an earlier query | IDs for records created before or during the test |
 | `{{startTime}}` | The agent | Session start time, used in `CreatedDate >=` filters |
 

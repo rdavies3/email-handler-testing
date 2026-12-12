@@ -162,14 +162,17 @@ function resolveRecipientAddress(envConfig, envName) {
 
 /**
  * Resolve a template email address variable against the env config.
- * Supports: {{org_wide_email}}, {{secondary_email}}, {{tertiary_email}}, {{primary_email}}
- * If the value is not a template, returns it unchanged.
+ * Supports: {{org_wide_email}}, {{secondary_email}}, {{tertiary_email}}, {{primary_email}},
+ * {{smtp_sender_email}} and {{sender_email}} (both the credentials senderEmail, passed as
+ * senderEmail), and {{smtp_sender_email_alt}} (environments.<ENV>.senderEmailAlt).
+ * If the value is not a template, returns it unchanged. An unresolvable template is returned as is.
  * @param {string} address - The address (possibly a template variable)
  * @param {object} envConfig - Parsed env-config object
  * @param {string|null} envName - Target environment name
+ * @param {string|null} [senderEmail] - The senderEmail from credentials
  * @returns {string} The resolved email address
  */
-function resolveTemplateAddress(address, envConfig, envName) {
+function resolveTemplateAddress(address, envConfig, envName, senderEmail) {
   if (!address || !address.startsWith('{{')) return address;
 
   const env = (envConfig && envConfig.environments && envName)
@@ -185,9 +188,34 @@ function resolveTemplateAddress(address, envConfig, envName) {
       return (env && env.emailAddresses && env.emailAddresses.secondary) || address;
     case '{{tertiary_email}}':
       return (env && env.emailAddresses && env.emailAddresses.tertiary) || address;
+    case '{{smtp_sender_email}}':
+    case '{{sender_email}}':
+      return senderEmail || address;
+    case '{{smtp_sender_email_alt}}':
+      return (env && env.senderEmailAlt) || address;
     default:
       return address;
   }
+}
+
+/**
+ * List the template variables a test case needs that this environment does not define.
+ * Today only {{smtp_sender_email_alt}} can be missing (environments.<ENV>.senderEmailAlt).
+ * @param {object} testCase - Parsed test case
+ * @param {object} envConfig - Parsed env-config object
+ * @param {string|null} envName - Target environment name
+ * @returns {string[]} Names of missing variables (empty when the test can run)
+ */
+function findMissingVariables(testCase, envConfig, envName) {
+  const missing = [];
+  const env = (envConfig && envConfig.environments && envName)
+    ? envConfig.environments[envName]
+    : null;
+  const text = JSON.stringify(testCase || {});
+  if (text.includes('{{smtp_sender_email_alt}}') && !(env && env.senderEmailAlt)) {
+    missing.push('smtp_sender_email_alt');
+  }
+  return missing;
 }
 
 /**
@@ -276,6 +304,19 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   // Envelope sender must be the SMTP auth user (what the server allows)
   const envelopeSender = smtpConfig.auth.username || senderAddress;
 
+  // A test that needs a variable this environment does not define is SKIPPED, never sent
+  const missingVariables = findMissingVariables(testCase, envConfig, envName || null);
+  if (missingVariables.length > 0) {
+    return {
+      success: false,
+      skipped: true,
+      status: 'SKIPPED',
+      reason: `Required variable(s) not configured: ${missingVariables.join(', ')}. ` +
+        'Set environments.<ENV>.senderEmailAlt in env-config.json (a second sender address) to run this test.',
+      missingVariables,
+    };
+  }
+
   // Handle multi-email test cases (e.g., duplicate detection tests)
   if (Array.isArray(testCase.emails) && testCase.emails.length > 0) {
     return sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName });
@@ -295,7 +336,7 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   let fromAddress = senderAddress;
   // If emailProperties.from is specified, resolve it and override the sender
   if (emailProps.from) {
-    fromAddress = resolveTemplateAddress(emailProps.from, envConfig, envName);
+    fromAddress = resolveTemplateAddress(emailProps.from, envConfig, envName, senderAddress);
   }
   const fromHeader = buildFromHeader(fromNameOverride, fromAddress);
 
@@ -384,7 +425,7 @@ async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddre
       // Resolve From address (supports per-email fromAddress override)
       let fromAddress = senderAddress;
       if (emailProps.fromAddress) {
-        fromAddress = resolveTemplateAddress(emailProps.fromAddress, envConfig, envName);
+        fromAddress = resolveTemplateAddress(emailProps.fromAddress, envConfig, envName, senderAddress);
       }
 
       const fromHeader = buildFromHeader(emailProps.fromNameOverride, fromAddress);
@@ -512,7 +553,8 @@ async function main() {
       envName: args.env,
     });
     process.stdout.write(JSON.stringify(result) + '\n');
-    process.exit(0);
+    // Exit 4 = SKIPPED (a required variable is not configured); nothing was sent
+    process.exit(result.skipped ? 4 : 0);
   } catch (err) {
     const { errorType, exitCode } = classifyError(err);
     const errorOutput = { success: false, error: errorType, message: err.message };
@@ -529,6 +571,8 @@ module.exports = {
   loadEnvConfig,
   resolveSenderAddress,
   resolveRecipientAddress,
+  resolveTemplateAddress,
+  findMissingVariables,
   buildFromHeader,
   createTransport,
   buildInlineAttachments,
