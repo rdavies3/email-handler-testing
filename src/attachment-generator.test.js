@@ -269,6 +269,16 @@ describe('attachment-generator', () => {
       expect(sizes).toContain(16777216);  // 16MB
     });
 
+    it('includes a tiny 1KB png for inline-image tests', () => {
+      const def = FILE_DEFINITIONS.find(f => f.name === 'test-inline-1kb.png');
+      expect(def).toBeDefined();
+      expect(def.type).toBe('png');
+      expect(def.size).toBe(1024);
+      const buf = generateFile(def);
+      expect(buf.length).toBe(1024);
+      expect(buf.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    });
+
     it('has p7s file of at least 2KB', () => {
       const p7sDef = FILE_DEFINITIONS.find(f => f.type === 'p7s');
       expect(p7sDef).toBeDefined();

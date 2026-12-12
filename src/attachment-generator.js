@@ -23,6 +23,7 @@ const FILE_DEFINITIONS = [
   { name: 'test-512kb.txt', size: 524288, type: 'txt' },         // 512KB
   { name: 'test-1mb.pdf', size: 1048576, type: 'pdf' },          // 1MB
   { name: 'test-2mb.png', size: 2097152, type: 'png' },          // 2MB
+  { name: 'test-inline-1kb.png', size: 1024, type: 'png' },      // 1KB, inline image (CID) for test 36
   { name: 'test-4mb.txt', size: 4194304, type: 'txt' },          // 4MB
   { name: 'test-8mb.txt', size: 8388608, type: 'txt' },          // 8MB
   { name: 'test-16mb.txt', size: 16777216, type: 'txt' },        // 16MB
