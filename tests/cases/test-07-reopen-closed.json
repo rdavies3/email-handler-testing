@@ -2,8 +2,8 @@
   "id": "07",
   "name": "Reply to closed Case reopens it",
   "category": "lifecycle",
-  "description": "Verifies that replying to a closed Case with a valid Case_Thread_ID changes the Case status to Reopened",
-  "plainSummary": "Replies to a Closed Case and checks the Case is reopened.",
+  "description": "Verifies that replying to a closed Case with a valid thread id reopens it: the handler sets Case.Status to 'Re-Opened' (CaseInboundEmailHandler.qa.cls line 185; the Confluence plan test 6 also says Re-Opened). Needs the Email to Case Configuration setting 'Reopen Closed Case Threshold' to be greater than 0 and the Case Status to start with 'Closed'.",
+  "plainSummary": "Replies to a Closed Case and checks the Case is reopened (Status Re-Opened).",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Re: Test-07-{{timestamp}} ref:{{thread_id}}",
@@ -31,7 +31,7 @@
         "object": "Case",
         "filter": "Subject = 'Test-07-{{timestamp}}'",
         "assertions": [
-          { "field": "Status", "operator": "equals", "value": "Reopened" }
+          { "field": "Status", "operator": "equals", "value": "Re-Opened" }
         ]
       },
       {
