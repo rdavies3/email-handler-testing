@@ -497,7 +497,7 @@ Read all test case files from `tests/cases/` and group them by their `category` 
 | 1 | basic-creation | 02-06, 36 | Basic email-to-case creation (empty body, subjects, attachments, inline images) |
 | 2 | lifecycle | 07-08 | Case lifecycle (reopen closed case, customer replied status) |
 | 3 | threading | 09, 24-26 | Thread ID handling (no new case, subject threading, body threading, invalid thread) |
-| 4 | loop-prevention | 10 | Prevents infinite email loops from org-wide sender |
+| 4 | loop-prevention | 10 | An email from the org-wide sender gives one Case and one auto-response, no loop |
 | 5 | duplicates | 11-14, 39 | Duplicate detection (exact match, same subject, same body, different sender, long body with trailing newlines) |
 | 6 | attachments | 15-20, 38 | Attachment handling (sizes, p7s filtering, rejected types, combined, lost email files) |
 | 7 | spam-filter | 21 | Spam keyword detection in subject |
@@ -626,7 +626,7 @@ Compare query results against the test's `assertions`. Each assertion names a `f
 - **`char_length_equals`**: the field's string length (number of characters) must equal `value`
 - **`char_length_gte`**: the field's string length must be at least `value`. Used by test 37 so a wrapper added by Salesforce is not a false failure.
 - **`recordCount`** (a pseudo-field, with `equals` or `greater_than_or_equal`): the total number of records the query returned. This is how to assert on `COUNT()`-style checks for any object, for example `Attachment` rows with `ParentId` = the LostEmail__c Id (test 38). `cnt` and `COUNT` are the same idea for the `count_cases_by_subject` function queries (tests 11, 14, 39).
-- **`any`** and **`report_observed`**: never fail. Record what was seen (`note` or `value` says what to report). Used where the outcome is informational (tests 10, 34, 35).
+- **`any`** and **`report_observed`**: never fail. Record what was seen (`note` or `value` says what to report). Used where the outcome is informational (test 38 notes and the LostEmail queries of tests 34 and 35).
 
 Variables you fill in from earlier results: `{{caseId}}` (Id of the Case from the test's first `Case` query or precondition), `{{lostEmailId}}` (Id of the `LostEmail__c` row from the test's `LostEmail__c` query, test 38), `{{thread_id}}`, `{{timestamp}}`, `{{startTime}}`. Body placeholders such as `{{body_generator:chars=34000}}`, `{{body_generator:size=524288}}` and `{{body_generator:html=33000}}` are expanded by `smtp-sender.js` when it sends; the agent does not expand them.
 

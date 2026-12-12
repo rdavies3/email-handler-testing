@@ -487,7 +487,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 07 | lifecycle | Reply to closed Case — Case is reopened (Status `Re-Opened`) | standard | Closed Case precondition; `Reopen Closed Case Threshold` > 0 |
 | 08 | lifecycle | Reply to open Case — Status becomes `Customer Replied` | standard | Open Case precondition in `openCaseStatus` (not New, not Re-Opened; default `Waiting on Customer`, unverified) |
 | 09 | lifecycle | Reply with thread ID — no new Case | standard | Case precondition |
-| 10 | loop-prevention | Email from org-wide address blocked | **manipulated** | Org-wide email configured |
+| 10 | loop-prevention | Email from org-wide address: one Case, one auto-response, no second Case or inbound reply (plan test 8) | **manipulated** | Org-wide email configured; the routing address has an auto-response |
 | 11 | duplicates | Exact duplicate → 1 Case | standard | None |
 | 12 | duplicates | Same subject, diff body → 2 Cases | standard | None |
 | 13 | duplicates | Diff subject, same body → 2 Cases | standard | None |
