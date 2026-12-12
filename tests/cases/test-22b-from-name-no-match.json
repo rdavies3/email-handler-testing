@@ -2,7 +2,7 @@
   "id": "22B",
   "name": "Non-matching From Name falls back to email-only match",
   "category": "contact-matching",
-  "description": "Verifies that when a manipulated From Name does not match any Contact's FirstName and LastName, the Case ContactId references a Contact matched by email address only",
+  "description": "Verifies that when a manipulated From Name does not match any Contact's FirstName and LastName, the Case ContactId references a Contact matched by email address only. Asserts Case.ContactId equals the Contact the precondition ensured (a non-empty ContactId alone is also true when the handler creates a new Contact). Caveat: if the sender address also belongs to a real External_Mastered ASU Contact in the sandbox, the matcher prefers that Contact (IncomingCommunicationContactMatcher.qa.cls lines 61 to 111) and this assertion fails for that reason; use a sender that is not a real person.",
   "plainSummary": "Sends an email whose From Name matches no Contact and checks the Contact is found by email address instead.",
   "emailProperties": {
     "to": "{{primary_email}}",
@@ -17,6 +17,7 @@
   "preconditions": [
     {
       "type": "ensure-contact",
+      "outputs": ["contactId"],
       "fields": {
         "FirstName": "Test",
         "LastName": "Contact Alpha",
@@ -32,7 +33,7 @@
         "filter": "Subject = 'Test-22B-{{timestamp}}'",
         "assertions": [
           { "field": "Subject", "operator": "equals", "value": "Test-22B-{{timestamp}}" },
-          { "field": "ContactId", "operator": "not_null" }
+          { "field": "ContactId", "operator": "equals", "value": "{{contactId}}" }
         ]
       },
       {

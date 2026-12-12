@@ -24,6 +24,7 @@
   "preconditions": [
     {
       "type": "ensure-contact",
+      "outputs": ["contactId"],
       "fields": {
         "FirstName": "Test",
         "LastName": "Reply18",

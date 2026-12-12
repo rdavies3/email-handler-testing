@@ -2,7 +2,7 @@
   "id": "22C",
   "name": "Blank From Name uses email-only contact match",
   "category": "contact-matching",
-  "description": "Verifies that when the From Name is blank, the Case ContactId references a Contact matched by email address with no name-based filtering",
+  "description": "Verifies that when the From Name is blank, the Case ContactId references a Contact matched by email address with no name-based filtering. Asserts Case.ContactId equals the Contact the precondition ensured (a non-empty ContactId alone is also true when the handler creates a new Contact). Caveat: if the sender address also belongs to a real External_Mastered ASU Contact in the sandbox, the matcher prefers that Contact (IncomingCommunicationContactMatcher.qa.cls lines 61 to 111) and this assertion fails for that reason; use a sender that is not a real person.",
   "plainSummary": "Sends an email with a blank From Name and checks the Contact is found by email address.",
   "emailProperties": {
     "to": "{{primary_email}}",
@@ -17,6 +17,7 @@
   "preconditions": [
     {
       "type": "ensure-contact",
+      "outputs": ["contactId"],
       "fields": {
         "FirstName": "Test",
         "LastName": "Contact Alpha",
@@ -32,7 +33,7 @@
         "filter": "Subject = 'Test-22C-{{timestamp}}'",
         "assertions": [
           { "field": "Subject", "operator": "equals", "value": "Test-22C-{{timestamp}}" },
-          { "field": "ContactId", "operator": "not_null" }
+          { "field": "ContactId", "operator": "equals", "value": "{{contactId}}" }
         ]
       },
       {
