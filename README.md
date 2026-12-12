@@ -375,7 +375,9 @@ SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
 
 #### Inline Images (CID)
 
-The framework's SMTP sender ignores `inlineImages`, so test 06 sends the PNG as a regular attachment (no `cid:` reference). Test 06 therefore checks file storage only and does not exercise inline-image extraction.
+`src/smtp-sender.js` sends `emailProperties.inlineImages` as real inline MIME parts (`buildInlineAttachments`: nodemailer attachment with `cid` set to `contentId` and `contentDisposition: 'inline'`), so the email carries a `Content-ID` header and the HTML can reference it as `<img src="cid:...">`. This applies to single-email tests only: the `emails` array path (tests 11-14, 39) sends text and HTML bodies but no attachments or inline images.
+
+Test 06 uses it. In a QA run of test 06 the handler stored the image as a file linked to the inbound EmailMessage and rewrote the `cid:` reference in `HtmlBody` to `/sfc/servlet.shepherd/version/download/<ContentVersionId>` (recorded in `.agents/tasks/sync-handler-tests/status-and-gaps.md`). Test 06 asserts the file and that URL form. Whether the rewritten URL actually renders as an image in the Case Feed is not something a SOQL check can prove.
 
 ### Threading Verification
 
@@ -469,7 +471,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 03 | basic-creation | Empty subject → "Email Received From: sender" | standard | None |
 | 04 | basic-creation | Text body stored in Case.Description | standard | None |
 | 05 | basic-creation | Attachments stored as files linked to the EmailMessage | standard | None |
-| 06 | basic-creation | Inline images (CID) — NOT stored by handler | standard | None |
+| 06 | basic-creation | Inline image (CID) stored as file on EmailMessage, `cid:` rewritten in HtmlBody | standard | Generated test files |
 | 07 | lifecycle | Reply to closed Case — creates new Case | standard | Closed Case precondition |
 | 08 | lifecycle | Reply to open Case — status transition | standard | Open Case precondition |
 | 09 | lifecycle | Reply with thread ID — no new Case | standard | Case precondition |
@@ -494,8 +496,8 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 24 | threading | Thread ID in subject → threads to Case | standard | Case precondition |
 | 25 | threading | Thread ID in body → threads to Case | standard | Case precondition |
 | 26 | threading | Invalid thread ID → new Case | standard | None |
-| 27 | long-body | 34K char body — truncated in Description | standard | None |
-| 28 | long-body | 34K char body — multiple Contact match | standard | Multiple Contacts |
+| 27 | long-body | 34K char body — Description truncated at 31,500 characters | standard | Single Contact for the sender |
+| 28 | long-body | 34K char body — multiple Contact match, Description is the 62-character duplicate-Contact note plus 31,500 characters (31,562) | standard | Multiple Contacts |
 | 29 | checksum-null | CLI-created Case (null checksum) doesn't block new Case | standard | CLI Case precondition |
 | 30 | body-size | 512KB body → Case created | standard | None |
 | 31 | body-size | 1MB body → Case created | standard | None |
