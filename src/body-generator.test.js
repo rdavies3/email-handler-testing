@@ -51,6 +51,15 @@ describe('body-generator', () => {
       }
     });
 
+    it('never ends with whitespace, for any length from 1 to 400', () => {
+      for (let n = 1; n <= 400; n++) {
+        const result = generateLongBody(n);
+        expect(result.length).toBe(n);
+        expect(result.endsWith(' ')).toBe(false);
+      }
+      expect(generateLongBody(34000).endsWith(' ')).toBe(false);
+    });
+
     it('throws for negative charCount', () => {
       expect(() => generateLongBody(-1)).toThrow();
     });

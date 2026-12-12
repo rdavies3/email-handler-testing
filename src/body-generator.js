@@ -84,10 +84,19 @@ function generateLongBody(charCount) {
     sentenceIndex++;
   }
 
-  const output = result.join('');
+  let output = result.join('');
 
   // Ensure exact length (trim if join produced extra, though shouldn't happen)
-  return output.substring(0, charCount);
+  output = output.substring(0, charCount);
+
+  // Never end on a space. A QA run of tests 27/28 saw the inbound TextBody arrive
+  // one character short (33999 of 34000), consistent with trailing whitespace being
+  // trimmed in transit or by the handler. Ending on a visible character keeps the
+  // exact-length assertions meaningful. The length is unchanged.
+  if (output.length > 0 && output.endsWith(' ')) {
+    output = output.substring(0, output.length - 1) + '.';
+  }
+  return output;
 }
 
 /**

@@ -47,7 +47,7 @@
       },
       {
         "object": "EmailMessage",
-        "filter": "ParentId = '{{caseId}}'",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
         "assertions": [
           { "field": "ParentId", "operator": "not_null" },
           { "field": "TextBody", "operator": "char_length_equals", "value": 34000 }
