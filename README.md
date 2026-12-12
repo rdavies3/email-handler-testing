@@ -275,7 +275,7 @@ Credentials are stored in `credentials.json` in the external config directory.
 
 | Mode | Config Block | Used By | Purpose |
 |------|-------------|---------|---------|
-| `standard` | `standardSmtp` | Tests 02-21, 24-39 | Send from authenticated Gmail account |
+| `standard` | `standardSmtp` | Tests 02-21, 24-40 | Send from authenticated Gmail account |
 | `manipulated` | `manipulatedSmtp` | Tests 10, 14, 22A-23C | Control From header (name/address spoofing) |
 
 ### Gmail App Password Setup
@@ -303,7 +303,7 @@ The smtp-sender automatically forces `secure: true` when port 465 is configured,
 
 ### All Tests via SMTP
 
-All 42 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
+All 43 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
 
 ```bash
 node src/smtp-sender.js \
@@ -346,7 +346,7 @@ Tests with an `emails` array (e.g., test 11 for dedup, test 14 for different sen
 | basic-creation (02-06, 36) | standard | 36 sends a real inline image |
 | lifecycle (07-09) | standard | Requires precondition Cases with thread IDs |
 | loop-prevention (10) | **manipulated** | Spoofs From as org-wide address |
-| duplicates (11-13, 39) | standard | Multiple emails per test (39: two 34K bodies, 30 s apart) |
+| duplicates (11-13, 39, 40) | standard | Multiple emails per test (39: two short bodies ending in CRLF, 30 s apart; 40: two 34K bodies, 30 s apart) |
 | duplicates (14) | **manipulated** | Requires different From addresses |
 | attachments (15-20, 38) | standard | Some require precondition Cases; 38 needs `Email_Logging__c.Attachment_Logging__c` on |
 | spam-filter (21) | standard | |
@@ -387,7 +387,7 @@ SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
 
 #### Inline Images (CID)
 
-`src/smtp-sender.js` sends `emailProperties.inlineImages` as real inline MIME parts (`buildInlineAttachments`: nodemailer attachment with `cid` set to `contentId` and `contentDisposition: 'inline'`), so the email carries a `Content-ID` header and the HTML can reference it as `<img src="cid:...">`. This applies to single-email tests only: the `emails` array path (tests 11-14, 39) sends text and HTML bodies but no attachments or inline images.
+`src/smtp-sender.js` sends `emailProperties.inlineImages` as real inline MIME parts (`buildInlineAttachments`: nodemailer attachment with `cid` set to `contentId` and `contentDisposition: 'inline'`), so the email carries a `Content-ID` header and the HTML can reference it as `<img src="cid:...">`. This applies to single-email tests only: the `emails` array path (tests 11-14, 39, 40) sends text and HTML bodies but no attachments or inline images.
 
 Test 06 uses it. In a QA run of test 06 the handler stored the image as a file linked to the inbound EmailMessage and rewrote the `cid:` reference in `HtmlBody` to `/sfc/servlet.shepherd/version/download/<ContentVersionId>` (recorded in `.agents/tasks/sync-handler-tests/status-and-gaps.md`). Test 06 asserts the file and that URL form. Whether the rewritten URL actually renders as an image in the Case Feed is not something a SOQL check can prove.
 
@@ -520,7 +520,8 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/download/` URL in HtmlBody (Dawn's QA test 7) | standard | Generated test files |
 | 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
 | 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
-| 39 | duplicates | Same 34K body ending in newlines sent twice → 1 Case (Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |
+| 39 | duplicates | Same short (300 character) body ending in CRLF CRLF sent twice → 1 Case (plan test 9A with a trailing newline, Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |
+| 40 | duplicates | LONG-BODY variant: same 34K body sent twice → 1 Case. The trailing newlines are cut off at 31,500 characters, so this does not test trailing whitespace. May fail: a failure is the finding | standard | Single Contact for the sender |
 
 ---
 
@@ -557,7 +558,7 @@ email-handler-testing/
 ├── tests/                             # Test case definitions
 │   └── cases/                         # One JSON file per test case
 │       ├── test-02-empty-body.json
-│       └── ... (test-03 through test-39)
+│       └── ... (test-03 through test-40)
 │
 ├── config/                            # Configuration schema
 │   └── schema.json                    # JSON Schema for env-config (not test cases or assertion operators)

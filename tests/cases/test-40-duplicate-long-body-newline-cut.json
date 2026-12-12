@@ -1,0 +1,55 @@
+{
+  "id": "40",
+  "name": "LONG-BODY duplicate: identical 34K-character body sent twice creates only one Case (trailing newlines are cut off)",
+  "category": "duplicates",
+  "description": "LONG-BODY variant, kept from the original test 39. Sends the same email twice from the same sender: subject Test-40-Duplicate-{{timestamp}}, plain text body of 34,000 generated characters followed by two newline characters. Expected: exactly ONE Case with that subject (duplicate suppression, handler lines 364 to 405 of CaseInboundEmailHandler.qa.cls). THIS DOES NOT TEST TRAILING WHITESPACE: the Description is cut at 31,500 characters (limitLength, lines 284 and 288) before it is stored, so the two trailing newlines never reach the stored text (see test 39 for the trailing-newline case). It tests the long-body path of the duplicate check: Description equals the trimmed new Description, same OwnerId as the new Case before assignment rules run, no attachments, matching Inbound_Email_Checksum__c. THIS TEST MAY FAIL against the current handler, and a failing result is the finding, not a framework bug. If it creates two Cases, the likely cause is the OwnerId comparison (the stored Case holds the assignment-rule owner, the new one does not yet). Precondition: only one Contact may carry the sender address (test 28 leaves two Contacts on the same {{sender_email}}; remove them first or the Description gets a 'more than one Contact' note, which is added identically to both emails and does not change the result). The emails array path sends text and HTML bodies only.",
+  "plainSummary": "Long-body check: sends the same 34K-character email twice from one sender and checks only one Case is created. A failure here means the duplicate check misses long emails.",
+  "emails": [
+    {
+      "to": "{{primary_email}}",
+      "subject": "Test-40-Duplicate-{{timestamp}}",
+      "textBody": "{{body_generator:chars=34000}}\n\n",
+      "attachments": [],
+      "inlineImages": [],
+      "fromNameOverride": null
+    },
+    {
+      "to": "{{primary_email}}",
+      "subject": "Test-40-Duplicate-{{timestamp}}",
+      "textBody": "{{body_generator:chars=34000}}\n\n",
+      "attachments": [],
+      "inlineImages": [],
+      "fromNameOverride": null
+    }
+  ],
+  "sendMethod": "eml",
+  "sendDelay": 30,
+  "preconditions": [
+    {
+      "type": "ensure-contact",
+      "fields": {
+        "FirstName": "DuplicateLongBody",
+        "LastName": "SingleContact40",
+        "Email": "{{sender_email}}"
+      }
+    }
+  ],
+  "verification": {
+    "type": "count-based",
+    "description": "After both emails are processed, exactly one Case has the shared subject.",
+    "queries": [
+      {
+        "object": "Case",
+        "function": "count_cases_by_subject",
+        "filter": "Subject = 'Test-40-Duplicate-{{timestamp}}' AND CreatedDate >= {{startTime}}",
+        "assertions": [
+          {
+            "field": "cnt",
+            "operator": "equals",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+}

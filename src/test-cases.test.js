@@ -15,9 +15,9 @@ const files = fs.readdirSync(casesDir).filter((f) => f.endsWith('.json')).sort()
 const cases = files.map((f) => ({ file: f, tc: JSON.parse(fs.readFileSync(path.join(casesDir, f), 'utf8')) }));
 
 describe('tests/cases', () => {
-  it('has at least the new regression tests 36 to 39', () => {
+  it('has at least the new regression tests 36 to 40', () => {
     const ids = cases.map((c) => c.tc.id);
-    for (const id of ['36', '37', '38', '39']) expect(ids).toContain(id);
+    for (const id of ['36', '37', '38', '39', '40']) expect(ids).toContain(id);
   });
 
   it.each(cases.map((c) => [c.file, c.tc]))('%s is well formed', (file, tc) => {
@@ -109,5 +109,16 @@ describe('tests/cases', () => {
         expect(real || informational, `${file}: query on ${q.object} can never fail`).toBe(true);
       }
     }
+  });
+
+  it('test 39 uses a short body that ends in CRLF newlines, below the 31,500 character cut', () => {
+    const tc = cases.find((c) => c.tc.id === '39').tc;
+    for (const e of tc.emails) {
+      const m = /^\{\{body_generator:chars=(\d+)\}\}((?:\r\n)+)$/.exec(e.textBody);
+      expect(m, 'textBody must be a generated body followed by CRLF newlines').not.toBeNull();
+      expect(Number(m[1])).toBeLessThan(31500);
+    }
+    expect(tc.emails.length).toBe(2);
+    expect(tc.emails[0].textBody).toBe(tc.emails[1].textBody);
   });
 });
