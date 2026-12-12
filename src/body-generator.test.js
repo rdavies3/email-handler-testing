@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 // Import the CommonJS module - vitest handles CJS interop
 import bodyGenerator from './body-generator.js';
-const { generateLongBody, generateSizedBody, parseArgs } = bodyGenerator;
+const { generateLongBody, generateSizedBody, generateHtmlBody, resolveBodyTemplates, parseArgs } = bodyGenerator;
 
 describe('body-generator', () => {
   describe('generateLongBody', () => {
@@ -168,6 +168,46 @@ describe('body-generator', () => {
       expect(result.chars).toBeNull();
       expect(result.size).toBeNull();
       expect(result.output).toBeNull();
+    });
+  });
+
+  describe('generateHtmlBody', () => {
+    it('generates exactly 33000 characters', () => {
+      expect(generateHtmlBody(33000).length).toBe(33000);
+    });
+
+    it('is a complete HTML document with an end marker and no line breaks', () => {
+      const html = generateHtmlBody(2000);
+      expect(html.startsWith('<html><body><p>')).toBe(true);
+      expect(html.endsWith('</p><p>END-OF-HTML-BODY</p></body></html>')).toBe(true);
+      expect(html).not.toMatch(/[\r\n]/);
+    });
+
+    it('throws when too small for the wrapper, or for bad input', () => {
+      expect(() => generateHtmlBody(10)).toThrow();
+      expect(() => generateHtmlBody(-1)).toThrow();
+      expect(() => generateHtmlBody('x')).toThrow();
+    });
+  });
+
+  describe('resolveBodyTemplates', () => {
+    it('replaces chars=, size= and html= placeholders with exact lengths', () => {
+      expect(resolveBodyTemplates('{{body_generator:chars=34000}}').length).toBe(34000);
+      expect(resolveBodyTemplates('{{body_generator:size=1000}}').length).toBe(1000);
+      expect(resolveBodyTemplates('{{body_generator:html=33000}}').length).toBe(33000);
+    });
+
+    it('keeps text around the placeholder (trailing newlines)', () => {
+      const out = resolveBodyTemplates('{{body_generator:chars=500}}\n\n');
+      expect(out.length).toBe(502);
+      expect(out.endsWith('\n\n')).toBe(true);
+      expect(out.slice(0, 500)).toBe(generateLongBody(500));
+    });
+
+    it('returns strings without placeholders and non-strings unchanged', () => {
+      expect(resolveBodyTemplates('plain text')).toBe('plain text');
+      expect(resolveBodyTemplates(null)).toBe(null);
+      expect(resolveBodyTemplates(undefined)).toBe(undefined);
     });
   });
 });

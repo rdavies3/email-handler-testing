@@ -4,6 +4,7 @@ const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
 const { loadJsonFile } = require('./config-loader');
+const { resolveBodyTemplates } = require('./body-generator');
 
 /**
  * Parse CLI arguments for smtp-sender.
@@ -317,14 +318,14 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
     },
   };
 
-  // Add text body
+  // Add text body ({{body_generator:...}} placeholders are expanded)
   if (emailProps.textBody !== undefined) {
-    mailOptions.text = emailProps.textBody;
+    mailOptions.text = resolveBodyTemplates(emailProps.textBody);
   }
 
-  // Add HTML body
+  // Add HTML body ({{body_generator:...}} placeholders are expanded)
   if (emailProps.htmlBody !== undefined) {
-    mailOptions.html = emailProps.htmlBody;
+    mailOptions.html = resolveBodyTemplates(emailProps.htmlBody);
   }
 
   // Add attachments if present
@@ -401,8 +402,8 @@ async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddre
         envelope: { from: envelopeSender, to: recipient },
       };
 
-      if (emailProps.textBody !== undefined) mailOptions.text = emailProps.textBody;
-      if (emailProps.htmlBody !== undefined) mailOptions.html = emailProps.htmlBody;
+      if (emailProps.textBody !== undefined) mailOptions.text = resolveBodyTemplates(emailProps.textBody);
+      if (emailProps.htmlBody !== undefined) mailOptions.html = resolveBodyTemplates(emailProps.htmlBody);
 
       const info = await transport.sendMail(mailOptions);
       results.push({ messageId: info.messageId, subject: subject, from: fromAddress });
