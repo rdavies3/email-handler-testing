@@ -7,7 +7,7 @@ This is an automated testing framework for a Salesforce Email-to-Case handler (`
 ## Architecture
 
 - **Shell scripts** (`bin/`, `lib/`): Test orchestration, user prompts, SF CLI invocation, retry logic
-- **Node.js modules** (`src/`): EML file generation, SMTP sending (tests 22/23 only), config validation, attachment generation
+- **Node.js modules** (`src/`): SMTP sending (all tests), EML file generation (legacy), config validation, attachment and body generation
 - **Test definitions** (`tests/cases/`): JSON files defining test inputs and expected Salesforce outcomes
 - **Configuration** (project root): JSON files for environment settings and credentials
 
@@ -494,15 +494,17 @@ Read all test case files from `tests/cases/` and group them by their `category` 
 
 | # | Category | Tests | Description |
 |---|----------|-------|-------------|
-| 1 | basic-creation | 02-06 | Basic email-to-case creation (empty body, subjects, attachments, inline images) |
+| 1 | basic-creation | 02-06, 36 | Basic email-to-case creation (empty body, subjects, attachments, inline images) |
 | 2 | lifecycle | 07-08 | Case lifecycle (reopen closed case, customer replied status) |
 | 3 | threading | 09, 24-26 | Thread ID handling (no new case, subject threading, body threading, invalid thread) |
 | 4 | loop-prevention | 10 | Prevents infinite email loops from org-wide sender |
-| 5 | duplicates | 11-14 | Duplicate detection (exact match, same subject, same body, different sender) |
-| 6 | attachments | 15-20 | Attachment handling (sizes, p7s filtering, rejected types, combined) |
+| 5 | duplicates | 11-14, 39 | Duplicate detection (exact match, same subject, same body, different sender, long body with trailing newlines) |
+| 6 | attachments | 15-20, 38 | Attachment handling (sizes, p7s filtering, rejected types, combined, lost email files) |
 | 7 | spam-filter | 21 | Spam keyword detection in subject |
 | 8 | contact-matching | 22a-23c | From Name to Contact matching via SMTP (match, no-match, blank) |
-| 9 | body-size | 27-35 | Large body handling (512KB through 16MB) |
+| 9 | long-body | 27-28, 37 | Long bodies (34K plain text, 33K HTML) |
+| 10 | checksum-null | 29 | Null checksum Case does not block a new Case |
+| 11 | body-size | 30-35 | Large body handling (512KB through 16MB) |
 
 > Note: Derive categories dynamically by reading the `category` field from each test JSON file. The table above is representative — always read the actual files to get current categories and counts.
 
@@ -604,12 +606,20 @@ Replace template variables in the SOQL:
 
 ### Step 3.6: Evaluate Assertions and Report Result
 
-Compare query results against the test's `assertions`:
+Compare query results against the test's `assertions`. Each assertion names a `field` (a relationship path such as `ContentDocument.Title` is read from the nested JSON), an `operator` and usually a `value`. When a query returns several rows, an assertion passes if it holds for the row(s) the query selected; report the actual values for any that do not. Operators:
 
-- **`equals`**: field value must match exactly
+- **`equals`**: field value must match exactly (booleans and numbers compare as JSON values)
 - **`not_null`**: field must have a value
 - **`contains`**: field value must contain the substring
-- **`recordCount` equals N**: the total number of records must equal N
+- **`not_contains`**: field value must NOT contain the substring (a null or empty field passes). Used by test 36 to prove `cid:` is gone from `HtmlBody`.
+- **`starts_with`**: field value must begin with the string
+- **`greater_than_or_equal`**: numeric field value (or `recordCount`) must be at least `value`
+- **`char_length_equals`**: the field's string length (number of characters) must equal `value`
+- **`char_length_gte`**: the field's string length must be at least `value`. Used by test 37 so a wrapper added by Salesforce is not a false failure.
+- **`recordCount`** (a pseudo-field, with `equals` or `greater_than_or_equal`): the total number of records the query returned. This is how to assert on `COUNT()`-style checks for any object, for example `Attachment` rows with `ParentId` = the LostEmail__c Id (test 38). `cnt` and `COUNT` are the same idea for the `count_cases_by_subject` function queries (tests 11, 14, 39).
+- **`any`** and **`report_observed`**: never fail. Record what was seen (`note` or `value` says what to report). Used where the outcome is informational (tests 10, 34, 35).
+
+Variables you fill in from earlier results: `{{caseId}}` (Id of the Case from the test's first `Case` query or precondition), `{{lostEmailId}}` (Id of the `LostEmail__c` row from the test's `LostEmail__c` query, test 38), `{{thread_id}}`, `{{timestamp}}`, `{{startTime}}`. Body placeholders such as `{{body_generator:chars=34000}}`, `{{body_generator:size=524288}}` and `{{body_generator:html=33000}}` are expanded by `smtp-sender.js` when it sends; the agent does not expand them.
 
 #### Record results as you go (for the Step 4.2 session JSON)
 

@@ -140,8 +140,9 @@ Types in use: `create-case`, `create-case-null-checksum` (a Case made by CLI so 
 
 **Verification queries** have an `object`, a `filter` (the SOQL WHERE clause) and `assertions`. Each assertion has a `field`, an `operator` and usually a `value`.
 
-- Operators used across the 39 test files: `equals`, `not_null`, `contains`, `starts_with`, `greater_than_or_equal`, `char_length_equals`, plus `any` and `report_observed` for checks that only record what was seen.
-- Count checks use a pseudo-field: `recordCount` (number of rows returned), and in some tests `COUNT` or `cnt`.
+- Operators used across the test files: `equals`, `not_null`, `contains`, `not_contains`, `starts_with`, `greater_than_or_equal`, `char_length_equals`, `char_length_gte`, plus `any` and `report_observed` for checks that only record what was seen. The operators are evaluated by the agent from the list in `AGENTS.md` (Step 3.6), and `config/schema.json` only validates `env-config.json`, so a new operator must be added to `AGENTS.md`, not to the schema.
+- Count checks use a pseudo-field: `recordCount` (number of rows returned, for any object), and in some tests `COUNT` or `cnt`.
+- Generated bodies: put `{{body_generator:chars=N}}`, `{{body_generator:size=N}}` or `{{body_generator:html=N}}` in `textBody` or `htmlBody`; `smtp-sender.js` expands them at send time, and text around the placeholder is kept.
 - A field can be a relationship path, such as `ContentDocument.Title`. Read it from the nested object in `result.records`; a runner that reads only flat keys will see `null` and report a false failure.
 
 **Multi-email tests** (11-14): put the messages in `emails`. Each entry takes the same properties as `emailProperties`, and may add `fromAddress` (a template variable or literal address) to send from different senders. Test 14 uses `{{secondary_email}}` and `{{tertiary_email}}`. A single-email test can set `from` inside `emailProperties` (test 10 uses `{{org_wide_email}}`).

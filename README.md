@@ -263,7 +263,7 @@ Credentials are stored in `credentials.json` in the external config directory.
 
 | Mode | Config Block | Used By | Purpose |
 |------|-------------|---------|---------|
-| `standard` | `standardSmtp` | Tests 02-21, 24-35 | Send from authenticated Gmail account |
+| `standard` | `standardSmtp` | Tests 02-21, 24-39 | Send from authenticated Gmail account |
 | `manipulated` | `manipulatedSmtp` | Tests 10, 14, 22A-23C | Control From header (name/address spoofing) |
 
 ### Gmail App Password Setup
@@ -291,7 +291,7 @@ The smtp-sender automatically forces `secure: true` when port 465 is configured,
 
 ### All Tests via SMTP
 
-All 36 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
+All 42 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
 
 ```bash
 node src/smtp-sender.js \
@@ -331,16 +331,16 @@ Tests with an `emails` array (e.g., test 11 for dedup, test 14 for different sen
 
 | Category | SMTP Mode | Notes |
 |----------|-----------|-------|
-| basic-creation (02-06) | standard | |
+| basic-creation (02-06, 36) | standard | 36 sends a real inline image |
 | lifecycle (07-09) | standard | Requires precondition Cases with thread IDs |
 | loop-prevention (10) | **manipulated** | Spoofs From as org-wide address |
-| duplicates (11-13) | standard | Multiple emails per test |
+| duplicates (11-13, 39) | standard | Multiple emails per test (39: two 34K bodies, 30 s apart) |
 | duplicates (14) | **manipulated** | Requires different From addresses |
-| attachments (15-20) | standard | Some require precondition Cases |
+| attachments (15-20, 38) | standard | Some require precondition Cases; 38 needs `Email_Logging__c.Attachment_Logging__c` on |
 | spam-filter (21) | standard | |
 | contact-matching (22-23) | **manipulated** | Controls From display name |
 | threading (24-26) | standard | Requires precondition Cases |
-| long-body (27-28) | standard | Uses large generated bodies |
+| long-body (27-28, 37) | standard | Uses large generated bodies (37: 33K HTML plus 33K text) |
 | checksum-null (29) | standard | Requires precondition CLI-created Case |
 | body-size (30-35) | standard | 512KB through 16MB bodies |
 
@@ -505,6 +505,10 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 33 | body-size | 4MB body → Case created | standard | None |
 | 34 | body-size | 8MB body → Case created | standard | None |
 | 35 | body-size | 16MB body → Case created | standard | None |
+| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/download/` URL in HtmlBody (Dawn's QA test 7) | standard | Generated test files |
+| 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
+| 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
+| 39 | duplicates | Same 34K body ending in newlines sent twice → 1 Case (Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |
 
 ---
 
@@ -526,7 +530,7 @@ email-handler-testing/
 │   ├── config-resolver.js             # External config path resolution
 │   ├── report-generator.js            # PDF report generation
 │   ├── attachment-generator.js        # Test file generation
-│   ├── body-generator.js              # Large email body generation
+│   ├── body-generator.js              # Large email body generation (text, HTML, {{body_generator:...}} placeholders)
 │   └── utils/
 │       ├── mime-helpers.js             # MIME encoding utilities
 │       └── validators.js              # Schema validation
@@ -541,10 +545,10 @@ email-handler-testing/
 ├── tests/                             # Test case definitions
 │   └── cases/                         # One JSON file per test case
 │       ├── test-02-empty-body.json
-│       └── ... (test-03 through test-35)
+│       └── ... (test-03 through test-39)
 │
 ├── config/                            # Configuration schema
-│   └── schema.json                    # JSON Schema for env-config
+│   └── schema.json                    # JSON Schema for env-config (not test cases or assertion operators)
 │
 └── generated-emails/                  # Output directory (gitignored)
     ├── attachments/                   # Generated test attachment files
