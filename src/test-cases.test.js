@@ -70,4 +70,44 @@ describe('tests/cases', () => {
       }
     }
   });
+
+  it('only uses template variables the framework defines', () => {
+    const KNOWN = new Set([
+      'timestamp', 'startTime', 'primary_email', 'secondary_email', 'tertiary_email', 'org_wide_email',
+      'smtp_sender_email', 'sender_email', 'smtp_sender_email_alt', 'open_case_status',
+      'caseId', 'thread_id', 'contactId', 'lostEmailId', 'body_generator',
+    ]);
+    for (const { file, tc } of cases) {
+      const text = JSON.stringify(tc);
+      for (const m of text.matchAll(/\{\{([A-Za-z_]+)/g)) {
+        expect(KNOWN.has(m[1]), `${file} uses undefined variable {{${m[1]}}}`).toBe(true);
+      }
+    }
+  });
+
+  it('a test that uses {{contactId}} gets it from an ensure-contact precondition output', () => {
+    for (const { file, tc } of cases) {
+      if (!JSON.stringify(tc.verification).includes('{{contactId}}') && !JSON.stringify(tc.preconditions || []).includes('{{contactId}}')) continue;
+      const outputs = (tc.preconditions || []).filter((p) => p.type === 'ensure-contact').flatMap((p) => p.outputs || []);
+      expect(outputs, `${file} needs an ensure-contact precondition with outputs ["contactId"]`).toContain('contactId');
+    }
+  });
+
+  it('a test that needs {{smtp_sender_email_alt}} really sends from it, in manipulated mode', () => {
+    for (const { file, tc } of cases) {
+      if (!JSON.stringify(tc).includes('{{smtp_sender_email_alt}}')) continue;
+      expect(tc.emailProperties.from, `${file} must set emailProperties.from`).toBe('{{smtp_sender_email_alt}}');
+      expect(tc.sendMethod, `${file} needs the manipulated SMTP server`).toBe('smtp-manipulated');
+    }
+  });
+
+  it('no assertion is a never-failing placeholder except where the test says it is informational', () => {
+    for (const { file, tc } of cases) {
+      for (const q of tc.verification.queries) {
+        const real = q.assertions.some((a) => !['any', 'report_observed'].includes(a.operator));
+        const informational = /^LostEmail__c$/.test(q.object);
+        expect(real || informational, `${file}: query on ${q.object} can never fail`).toBe(true);
+      }
+    }
+  });
 });

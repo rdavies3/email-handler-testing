@@ -515,8 +515,8 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 31 | body-size | 1MB body → Case created | standard | None |
 | 32 | body-size | 2MB body → Case created | standard | None |
 | 33 | body-size | 4MB body → Case created | standard | None |
-| 34 | body-size | 8MB body → Case created | standard | None |
-| 35 | body-size | 16MB body → Case created | standard | None |
+| 34 | body-size | 8MB body → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None |
+| 35 | body-size | 16MB body (exactly 16 MiB, the plan's boundary) → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None; the mail provider must accept the message |
 | 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/download/` URL in HtmlBody (Dawn's QA test 7) | standard | Generated test files |
 | 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
 | 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
