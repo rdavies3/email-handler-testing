@@ -510,7 +510,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 26 | threading | Invalid thread ID → new Case | standard | None |
 | 27 | long-body | 34K char body — Description truncated at 31,500 characters | standard | Single Contact for the sender |
 | 28 | long-body | 34K char body — multiple Contact match, Description is the 62-character duplicate-Contact note plus 31,500 characters (31,562) | standard | Multiple Contacts |
-| 29 | checksum-null | CLI-created Case (null checksum) doesn't block new Case | standard | CLI Case precondition |
+| 29 | checksum-null | CLI-created Case (null checksum, linked to the sender's Contact) doesn't block new Case | standard | Contact for the sender plus CLI Case precondition |
 | 30 | body-size | 512KB body → Case created | standard | None |
 | 31 | body-size | 1MB body → Case created | standard | None |
 | 32 | body-size | 2MB body → Case created | standard | None |

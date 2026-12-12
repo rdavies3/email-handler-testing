@@ -562,6 +562,10 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
   sf data create record --sobject Contact --values "FirstName='<first>' LastName='<last>' Email='<email>'" --target-org <orgAlias> --json
   ```
 
+- **`create-case-null-checksum`** (test 29): create the Case with `sf data create record` (not through the handler), so `Inbound_Email_Checksum__c` stays null. Pass every field in `fields`, including `ContactId` (from the earlier `ensure-contact` output): the duplicate check only looks at the sender Contact's most recent Case, so a Case with no Contact would make the test pass for the wrong reason.
+
+- **`outputs`**: if a precondition lists `outputs` (for example `["contactId"]`), keep those values (the new record's Id for `contactId` and `caseId`) and use them for later `{{...}}` variables.
+
 ### Step 3.3: Send Email via SMTP
 
 All tests are sent via the `smtp-sender.js` module. The mode is determined by the test category:
