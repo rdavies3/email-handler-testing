@@ -21,6 +21,18 @@
 
 set -uo pipefail
 
+# --- Safety guard -----------------------------------------------------------
+# This script is NOT a reliable test runner: it does not evaluate the test
+# assertions the way the framework defines them, so it can report PASS for a test
+# that should fail (see docs/proposals/b1-deterministic-runner.md). Use the agent
+# in AGENTS.md. Set ALLOW_UNSAFE_SHELL_RUNNER=1 only if you are debugging this script.
+if [ "${ALLOW_UNSAFE_SHELL_RUNNER:-0}" != "1" ]; then
+  echo "ERROR: $(basename "$0") is a legacy runner that can report false PASS results." >&2
+  echo "Run the tests with the agent described in AGENTS.md instead." >&2
+  echo "(To debug this script anyway: ALLOW_UNSAFE_SHELL_RUNNER=1 $0 ...)" >&2
+  exit 2
+fi
+
 # --- Determine paths ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
