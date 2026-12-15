@@ -5,14 +5,21 @@ const fs = require('fs');
 const path = require('path');
 const { loadJsonFile } = require('./config-loader');
 const { resolveBodyTemplates } = require('./body-generator');
+const { generateAll } = require('./attachment-generator');
+
+// Project root, so fixture paths in test cases work from any working directory
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+const FIXTURE_DIR_PREFIX = 'generated-emails/attachments/';
 
 /**
  * Parse CLI arguments for smtp-sender.
  * @param {string[]} args - Process argv (from index 2)
- * @returns {{ testCase: string|null, envConfig: string|null, credentials: string|null, mode: string, env: string|null }}
+ * @returns {{ testCase: string|null, envConfig: string|null, credentials: string|null, mode: string, env: string|null, timestamp: string|null }}
+ * `--timestamp` (alias `--run-id`) fixes the value of {{timestamp}} so the runner can use the same
+ * value in the precondition Case subject, the email subject and the verification queries.
  */
 function parseArgs(args) {
-  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null };
+  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null, timestamp: null };
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--test-case':
@@ -29,6 +36,10 @@ function parseArgs(args) {
         break;
       case '--env':
         result.env = args[++i] || null;
+        break;
+      case '--timestamp':
+      case '--run-id':
+        result.timestamp = args[++i] || null;
         break;
     }
   }
@@ -264,12 +275,74 @@ function createTransport(smtpConfig) {
     transportOptions.requireTLS = true;
   }
 
-  // Allow self-signed certs for test servers
+  // Certificates are verified by default, because the app password crosses this connection.
+  // A test server with a self-signed certificate must opt in with "allowSelfSignedCertificate": true
+  // in its credentials block (standardSmtp or manipulatedSmtp).
   transportOptions.tls = {
-    rejectUnauthorized: false,
+    rejectUnauthorized: smtpConfig.allowSelfSignedCertificate !== true,
   };
 
   return nodemailer.createTransport(transportOptions);
+}
+
+/**
+ * Validate a user-supplied {{timestamp}} value (digits only, so subjects and SOQL stay safe).
+ * @param {string|null|undefined} value
+ * @returns {string|null} The value, or null when none was given
+ * @throws {Error} When the value is not 1 to 20 digits
+ */
+function validateTimestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (!/^\d{1,20}$/.test(String(value))) {
+    throw new Error(`--timestamp must be digits only (for example Date.now()), got "${value}"`);
+  }
+  return String(value);
+}
+
+/**
+ * Resolve a fixture path from a test case against the project root, so it works from any cwd.
+ * @param {string} p - Path from the test case
+ * @returns {string} Absolute path
+ */
+function resolveFixturePath(p) {
+  return path.isAbsolute(p) ? p : path.resolve(PROJECT_ROOT, p);
+}
+
+/**
+ * List the attachment and inline image files a test case needs (paths as written in the test case).
+ * @param {object} testCase - Parsed test case
+ * @returns {string[]} Unique paths
+ */
+function collectFixturePaths(testCase) {
+  const lists = [];
+  const sources = Array.isArray(testCase.emails) && testCase.emails.length > 0 ? testCase.emails : [testCase.emailProperties || {}];
+  for (const e of sources) {
+    lists.push(...(Array.isArray(e.attachments) ? e.attachments : []));
+    lists.push(...(Array.isArray(e.inlineImages) ? e.inlineImages : []));
+  }
+  return [...new Set(lists.map((a) => a && a.path).filter(Boolean))];
+}
+
+/**
+ * Make sure every file a test case attaches exists. Missing files under generated-emails/attachments/
+ * are generated on demand (the exact sizes the tests assert); anything else missing is an error.
+ * @param {object} testCase - Parsed test case
+ * @param {{ exists?: Function, generate?: Function, outputDir?: string }} [deps] - Injectable for tests
+ * @returns {{ generated: boolean, missing: string[] }} missing is empty when all files exist afterwards
+ */
+function ensureFixtures(testCase, deps) {
+  const exists = (deps && deps.exists) || fs.existsSync;
+  const generate = (deps && deps.generate) || generateAll;
+  const outputDir = (deps && deps.outputDir) || path.join(PROJECT_ROOT, FIXTURE_DIR_PREFIX);
+  const paths = collectFixturePaths(testCase);
+  let missing = paths.filter((p) => !exists(resolveFixturePath(p)));
+  let generated = false;
+  if (missing.some((p) => p.replace(/\\/g, '/').startsWith(FIXTURE_DIR_PREFIX))) {
+    generate(outputDir);
+    generated = true;
+    missing = paths.filter((p) => !exists(resolveFixturePath(p)));
+  }
+  return { generated, missing };
 }
 
 /**
@@ -281,7 +354,7 @@ function buildInlineAttachments(inlineImages) {
   if (!Array.isArray(inlineImages)) return [];
   return inlineImages.map((img) => {
     const att = { filename: img.filename || (img.path ? path.basename(img.path) : 'image'), cid: img.contentId };
-    if (img.path) att.path = img.path;
+    if (img.path) att.path = resolveFixturePath(img.path);
     else att.content = img.content || '';
     if (img.contentType) att.contentType = img.contentType;
     att.contentDisposition = 'inline';
@@ -297,9 +370,10 @@ function buildInlineAttachments(inlineImages) {
  * @param {object} options.envConfig - Parsed env-config object
  * @param {string|null} [options.senderEmail] - Explicit sender email from credentials
  * @param {string|null} [options.envName] - Target environment name for recipient resolution
+ * @param {string|null} [options.timestamp] - Fixed value for {{timestamp}} (default: Date.now())
  * @returns {Promise<{ success: boolean, messageId?: string, error?: string, message?: string }>}
  */
-async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName }) {
+async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName, timestamp }) {
   const senderAddress = resolveSenderAddress(envConfig, senderEmail || null);
   // Envelope sender must be the SMTP auth user (what the server allows)
   const envelopeSender = smtpConfig.auth.username || senderAddress;
@@ -317,9 +391,16 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
     };
   }
 
+  // Generate any missing attachment fixtures; a still-missing file is an error, never a silent skip
+  const fixtures = ensureFixtures(testCase);
+  if (fixtures.missing.length > 0) {
+    throw new Error(`Attachment file(s) not found: ${fixtures.missing.join(', ')}`);
+  }
+  const fixedTimestamp = validateTimestamp(timestamp);
+
   // Handle multi-email test cases (e.g., duplicate detection tests)
   if (Array.isArray(testCase.emails) && testCase.emails.length > 0) {
-    return sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName });
+    return sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName, fixedTimestamp });
   }
 
   const emailProps = testCase.emailProperties || {};
@@ -344,7 +425,7 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   let subject = emailProps.subject || '';
   let generatedTimestamp = null;
   if (subject.includes('{{timestamp}}')) {
-    generatedTimestamp = Date.now().toString();
+    generatedTimestamp = fixedTimestamp || Date.now().toString();
     subject = subject.replace(/\{\{timestamp\}\}/g, generatedTimestamp);
   }
 
@@ -373,7 +454,7 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   if (Array.isArray(emailProps.attachments) && emailProps.attachments.length > 0) {
     mailOptions.attachments = emailProps.attachments.map((att) => {
       if (att.path) {
-        return { filename: att.filename || path.basename(att.path), path: att.path };
+        return { filename: att.filename || path.basename(att.path), path: resolveFixturePath(att.path) };
       }
       return { filename: att.filename || 'attachment', content: att.content || '' };
     });
@@ -403,14 +484,14 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
  * Send multiple emails for test cases that use the 'emails' array pattern.
  * Supports per-email fromAddress overrides and sendDelay between emails.
  */
-async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName }) {
+async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName, fixedTimestamp }) {
   const emails = testCase.emails;
   const sendDelay = (testCase.sendDelay || 10) * 1000; // default 10s
   const transport = createTransport(smtpConfig);
   const results = [];
 
   // Generate a single timestamp for the batch (used in all subjects)
-  const generatedTimestamp = Date.now().toString();
+  const generatedTimestamp = fixedTimestamp || Date.now().toString();
 
   try {
     for (let i = 0; i < emails.length; i++) {
@@ -551,13 +632,18 @@ async function main() {
       envConfig: envResult.config,
       senderEmail: credResult.senderEmail,
       envName: args.env,
+      timestamp: args.timestamp,
     });
     process.stdout.write(JSON.stringify(result) + '\n');
     // Exit 4 = SKIPPED (a required variable is not configured); nothing was sent
     process.exit(result.skipped ? 4 : 0);
   } catch (err) {
     const { errorType, exitCode } = classifyError(err);
-    const errorOutput = { success: false, error: errorType, message: err.message };
+    let message = err.message;
+    if (/self[- ]signed|certificate|CERT_/i.test(message)) {
+      message += ' (the server certificate was not trusted; if this is your own test server with a self-signed certificate, set "allowSelfSignedCertificate": true in its credentials block)';
+    }
+    const errorOutput = { success: false, error: errorType, message };
     process.stdout.write(JSON.stringify(errorOutput) + '\n');
     process.exit(exitCode);
   }
@@ -575,6 +661,10 @@ module.exports = {
   findMissingVariables,
   buildFromHeader,
   createTransport,
+  validateTimestamp,
+  resolveFixturePath,
+  collectFixturePaths,
+  ensureFixtures,
   buildInlineAttachments,
   sendEmail,
   classifyError,

@@ -341,7 +341,7 @@ describe('smtp-sender', () => {
         { filename: 'a.png', path: 'x/a.png', contentType: 'image/png', contentId: 'img-01' },
       ]);
       expect(result).toEqual([
-        { filename: 'a.png', cid: 'img-01', path: 'x/a.png', contentType: 'image/png', contentDisposition: 'inline' },
+        { filename: 'a.png', cid: 'img-01', path: path.resolve(__dirname, '..', 'x/a.png'), contentType: 'image/png', contentDisposition: 'inline' },
       ]);
     });
 

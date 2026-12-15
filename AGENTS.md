@@ -573,8 +573,10 @@ All tests are sent via the `smtp-sender.js` module. The mode is determined by th
 - All other tests: use `--mode standard` (default)
 
 ```zsh
-node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-config <configPath> --credentials <credentialsPath> --env <ENV_NAME> [--mode manipulated]
+node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-config <configPath> --credentials <credentialsPath> --env <ENV_NAME> --timestamp <TS> [--mode manipulated]
 ```
+
+`<TS>` is the one timestamp (Unix epoch milliseconds, digits only) you generated for this test before creating preconditions: use the same value in precondition subjects, `--timestamp`, and the queries (`--run-id` is an alias). Missing attachment files under `generated-emails/attachments/` are generated automatically.
 
 - If this exits 0: email was sent successfully. Parse the JSON output for `messageId`.
 - If this fails with exit code 2 (auth_failure): report the SMTP credential error and suggest checking the App Password.

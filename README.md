@@ -290,6 +290,10 @@ The standard SMTP uses Gmail with an App Password (NOT your regular password):
 
 The smtp-sender automatically forces `secure: true` when port 465 is configured, regardless of the `secure` field in credentials. This means you can leave `"secure": false` in the config — port 465 always uses implicit TLS.
 
+### Server certificates
+
+`smtp-sender.js` verifies the SMTP server's TLS certificate (the app password crosses that connection). If your own test server uses a self-signed certificate, add `"allowSelfSignedCertificate": true` to that block (`standardSmtp` or `manipulatedSmtp`) in `credentials.json`. Never set it for Gmail.
+
 ### Security Notes
 
 - `credentials.json` is stored on an encrypted volume outside the repo
@@ -318,6 +322,10 @@ Output:
 ```json
 {"success":true,"messageId":"<abc@asu.edu>","subject":"Test-04-1784847763576","timestamp":"1784847763576"}
 ```
+
+Pass `--timestamp <digits>` (alias `--run-id`) to fix the value of `{{timestamp}}`. The runner generates one value per test, uses it in the precondition Case subject, and passes the same value to the sender, so the precondition, the email and the queries all agree. Without it the sender uses `Date.now()`.
+
+Attachment and inline image files are found relative to the project root (any working directory works). If a file under `generated-emails/attachments/` is missing, the sender generates the whole set first (the same files as `npm run generate-data`); a file that is still missing is an error.
 
 The `timestamp` and `subject` fields allow immediate SOQL verification without guessing:
 
