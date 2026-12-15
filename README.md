@@ -317,7 +317,7 @@ The QA plan on Confluence numbers its tests 1 to 30; this framework numbers them
 
 ### All Tests via SMTP
 
-All 43 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
+All 46 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
 
 ```bash
 node src/smtp-sender.js \
@@ -361,7 +361,7 @@ Tests with an `emails` array (e.g., test 11 for dedup, test 14 for different sen
 
 | Category | SMTP Mode | Notes |
 |----------|-----------|-------|
-| basic-creation (02-06, 36) | standard | 36 sends a real inline image |
+| basic-creation (02-06, 36, 41, 42) | standard | 36 sends a real inline image |
 | lifecycle (07-09) | standard | Requires precondition Cases with thread IDs |
 | loop-prevention (10) | **manipulated** | Spoofs From as org-wide address |
 | duplicates (11-13, 39, 40) | standard | Multiple emails per test (39: two short bodies ending in CRLF, 30 s apart; 40: two 34K bodies, 30 s apart) |
@@ -546,6 +546,8 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
 | 39 | duplicates | Same short (300 character) body ending in CRLF CRLF sent twice → 1 Case (plan test 9A with a trailing newline, Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |
 | 40 | duplicates | LONG-BODY variant: same 34K body sent twice → 1 Case. The trailing newlines are cut off at 31,500 characters, so this does not test trailing whitespace. May fail: a failure is the finding | standard | Single Contact for the sender |
+| 41 | basic-creation | No subject, no body, one attachment: Description "Attachment received at" (Confluence plan test 4) | standard | `txt` valid in the org |
+| 42 | basic-creation | No subject, no body, no attachment: Description "without email body or attachment" (plan test 5) | standard | None |
 
 ---
 

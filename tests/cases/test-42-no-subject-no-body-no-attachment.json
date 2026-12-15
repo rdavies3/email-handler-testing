@@ -1,0 +1,68 @@
+{
+  "id": "42",
+  "confluence": [
+    "5"
+  ],
+  "name": "No subject, no body, no attachment: Case Description says no body or attachment",
+  "category": "basic-creation",
+  "description": "Plan test 5. An email with no subject, no body and no attachment creates a Case whose Subject is 'Email Received From: <sender>' and whose Description contains 'Email received at <date> without email body or attachment.' (handler lines 456 to 460). Exactly one inbound EmailMessage and one auto-response exist. The Case is found by Description and CreatedDate because the subject cannot carry the timestamp; run it once per few minutes, since an identical empty email from the same sender may be treated as a duplicate.",
+  "plainSummary": "Sends a completely empty email and checks a Case is still created and says it had no body or attachment.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "",
+    "textBody": "",
+    "htmlBody": "",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null
+  },
+  "sendMethod": "eml",
+  "preconditions": [],
+  "verification": {
+    "type": "case-created",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Subject LIKE 'Email Received From:%' AND Description LIKE '%without email body or attachment%' AND CreatedDate >= {{startTime}}",
+        "assertions": [
+          {
+            "field": "Subject",
+            "operator": "starts_with",
+            "value": "Email Received From:"
+          },
+          {
+            "field": "Description",
+            "operator": "contains",
+            "value": "without email body or attachment"
+          },
+          {
+            "field": "Id",
+            "operator": "not_null"
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+}

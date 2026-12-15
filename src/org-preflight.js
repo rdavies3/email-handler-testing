@@ -19,10 +19,10 @@ const ALL_EMAIL_TESTS = null; // marker: requirement applies to every test
 // extension WITHOUT a dot, lower case, against the comma separated 'Valid Attachment Types' setting).
 const NEEDS_VALID_TYPES = {
   '05': ['txt', 'pdf'], '06': ['png'], '15': ['txt'], '16': ['pdf'], '17': ['p7s'],
-  '19': ['txt'], '20': ['p7s', 'txt'], '36': ['png'], '38': ['txt'],
+  '19': ['txt'], '20': ['p7s', 'txt'], '36': ['png'], '38': ['txt'], '41': ['txt'],
 };
 const NEEDS_INVALID_TYPES = { '18': ['xyz'], '38': ['xyz'] };
-const ATTACHMENT_TESTS = ['05', '06', '15', '16', '17', '18', '19', '20', '36', '38'];
+const ATTACHMENT_TESTS = ['05', '06', '15', '16', '17', '18', '19', '20', '36', '38', '41'];
 
 /**
  * Throw unless the query is a single read-only SELECT.

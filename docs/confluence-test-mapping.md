@@ -13,10 +13,10 @@ Status words:
 | Plan test | What the plan checks | Framework test(s) | Status | Gap or note |
 |---|---|---|---|---|
 | 1 | Marketing Cloud RMM, 3 senders | 01 (SFMC stub) | Not automatable | Needs Marketing Cloud API credentials; `src/sfmc-sender.js` is an untested stub |
-| 2 | No body, no attachment | 02 | Partly | Does not assert the Description text "Email received at ... without email body or attachment", one auto-response, or the "Initial Request Sent To Addresses" format |
+| 2 | No body, no attachment | 02 | Partly | Description text "without email body or attachment" is asserted; one auto-response and the "Initial Request Sent To Addresses" format are not |
 | 3 | No subject, text body | 03 | Partly | Subject "Email Received From:" asserted; auto-response and address field not asserted |
-| 4 | No subject, no body, one attachment | none | Not covered | Handler Description should say "Attachment received at" |
-| 5 | No subject, no body, no attachment | none | Not covered | Test 03 has a body, test 02 has a subject |
+| 4 | No subject, no body, one attachment | 41 | Covered | Description "Attachment received at", one inbound email, one auto-response. Needs `txt` in Valid Attachment Types |
+| 5 | No subject, no body, no attachment | 42 | Covered | Description "without email body or attachment", one inbound email, one auto-response |
 | 6 | Close, reply, re-open, back to the queue | 07 | Partly | Status `Re-Opened` asserted; owner back to the queue is not. Needs org setup (reopen threshold, Closed and Re-Opened statuses) |
 | 7 | Inline images | 06, 36 | Partly | File stored on the EmailMessage AND the Case, `cid:` replaced by the `renditionDownload` URL (PR 9472). Display in Case Feed and in the HTML view needs a human look |
 | 8 | Send to and from the same address, no loop | 10 | Covered | One Case, one auto-response. Needs org-wide address; the sender must be spoofable (manipulated server) |
