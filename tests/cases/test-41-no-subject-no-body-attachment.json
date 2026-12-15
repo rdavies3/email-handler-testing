@@ -5,10 +5,10 @@
   ],
   "name": "No subject, no body, one attachment: Case Description says an attachment was received",
   "category": "basic-creation",
-  "description": "Plan test 4. An email with no subject, no body and one valid attachment (test-small.txt) creates a Case whose Subject is 'Email Received From: <sender>' and whose Description ends with ' Attachment received at <date>' (handler lines 453 to 455 of CaseInboundEmailHandler.qa.cls). Exactly one inbound EmailMessage and one auto-response exist. The Case is found by Description and CreatedDate because the subject cannot carry the timestamp; run it once per few minutes, since an identical empty email from the same sender may be treated as a duplicate. Needs 'txt' in Valid Attachment Types (org preflight reports SKIPPED otherwise).",
+  "description": "Plan test 4. An email with no subject, no body and one valid attachment (test-small.txt) creates a Case whose Subject is 'Email Received From: <sender>' and whose Description ends with ' Attachment received at <date>' (handler lines 453 to 455 of CaseInboundEmailHandler.qa.cls). Exactly one inbound EmailMessage and one auto-response exist. The Case is found by Description and CreatedDate because the subject cannot carry the timestamp; run it once per few minutes, since an identical empty email from the same sender may be treated as a duplicate. Needs 'txt' in Valid Attachment Types (org preflight reports SKIPPED otherwise). Sent to the tertiary address: the handler only sends an auto-reply when the matched Case Assignment Rule has an Email Template ID, and in QA only the tertiary address's rule has one.",
   "plainSummary": "Sends an email with no subject and no text but one attached file, and checks the Case says an attachment was received.",
   "emailProperties": {
-    "to": "{{primary_email}}",
+    "to": "{{tertiary_email}}",
     "subject": "",
     "textBody": "",
     "htmlBody": "",
