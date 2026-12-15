@@ -19,7 +19,7 @@ const FIXTURE_DIR_PREFIX = 'generated-emails/attachments/';
  * value in the precondition Case subject, the email subject and the verification queries.
  */
 function parseArgs(args) {
-  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null, timestamp: null };
+  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null, timestamp: null, modeExplicit: false };
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--test-case':
@@ -33,6 +33,7 @@ function parseArgs(args) {
         break;
       case '--mode':
         result.mode = args[++i] || 'standard';
+        result.modeExplicit = true;
         break;
       case '--env':
         result.env = args[++i] || null;
@@ -44,6 +45,18 @@ function parseArgs(args) {
     }
   }
   return result;
+}
+
+/**
+ * Choose the SMTP mode. An explicit --mode wins; otherwise the test case decides:
+ * sendMethod "smtp-manipulated" uses the manipulatedSmtp block, everything else uses standardSmtp.
+ * @param {{ mode?: string, modeExplicit?: boolean }} args - Parsed CLI arguments
+ * @param {object|null} testCase - Parsed test case
+ * @returns {'standard'|'manipulated'}
+ */
+function resolveMode(args, testCase) {
+  if (args && args.modeExplicit) return args.mode === 'manipulated' ? 'manipulated' : 'standard';
+  return testCase && testCase.sendMethod === 'smtp-manipulated' ? 'manipulated' : 'standard';
 }
 
 /**
@@ -598,7 +611,14 @@ async function main() {
 
   const credentialsPath = args.credentials || 'credentials.json';
   const envConfigPath = args.envConfig || 'env-config.json';
-  const mode = args.mode || 'standard';
+  // Load test case (it decides the SMTP mode unless --mode is given)
+  const tcResult = loadTestCase(args.testCase);
+  if (tcResult.error) {
+    const errorOutput = { success: false, error: 'send_failure', message: tcResult.error };
+    process.stdout.write(JSON.stringify(errorOutput) + '\n');
+    process.exit(3);
+  }
+  const mode = resolveMode(args, tcResult.testCase);
 
   // Load credentials
   const credResult = loadCredentials(credentialsPath, mode);
@@ -606,14 +626,6 @@ async function main() {
     const errorOutput = { success: false, error: 'auth_failure', message: credResult.error };
     process.stdout.write(JSON.stringify(errorOutput) + '\n');
     process.exit(2);
-  }
-
-  // Load test case
-  const tcResult = loadTestCase(args.testCase);
-  if (tcResult.error) {
-    const errorOutput = { success: false, error: 'send_failure', message: tcResult.error };
-    process.stdout.write(JSON.stringify(errorOutput) + '\n');
-    process.exit(3);
   }
 
   // Load env-config
@@ -652,6 +664,7 @@ async function main() {
 // Export functions for use as a module
 module.exports = {
   parseArgs,
+  resolveMode,
   loadCredentials,
   loadTestCase,
   loadEnvConfig,

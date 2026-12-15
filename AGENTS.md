@@ -65,7 +65,7 @@ The org-wide email address (used for loop-prevention in test 10) is always the s
 
 - Never commit `credentials.json` or `env-config.json` (they contain secrets and environment-specific data)
 - Generated .eml files go in `generated-emails/` (gitignored)
-- Tests 22/23 use a Manipulated SMTP server; all other tests generate .eml files for manual sending
+- Tests whose JSON has `"sendMethod": "smtp-manipulated"` (10, 14, 23A-23C: the From ADDRESS differs from the SMTP account) use the Manipulated SMTP server; every other test (including 22A-22C, which change only the From display name) uses the standard server. `smtp-sender.js` reads `sendMethod` itself; `--mode` is only an override
 - Each test case must have a unique subject line using `{{timestamp}}` for isolation
 - Attachment storage: since PR #9472 (My ASU fix) the handler stores attachments as ContentVersion files linked by ContentDocumentLink to BOTH the inbound **EmailMessage** and the **Case** (`Visibility = 'AllUsers'`), never as legacy `Attachment` records; inline images are rewritten to `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId>`. Attachment tests 05, 06, 15-20, 36 query `ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')` and assert on `ContentDocument.Title` / `ContentDocument.ContentSize`, then `ContentDocumentLink WHERE LinkedEntityId = '{{caseId}}'` (with `AND Visibility = 'AllUsers'` where a file is expected; tests 17 and 18 assert 0 rows). Assertion fields may be relationship paths (read them from the nested JSON in `result.records`). A handler without PR #9472 (older QA, DEV) fails the Case-link assertions and test 36's URL assertion, and DEV may still write legacy `Attachment` records on the Case.
 
@@ -266,7 +266,7 @@ Use the template at `credentials.template.json` as a reference. The credentials 
 
 1. **`senderEmail`** (required) — the user's personal email address used as the "From" for standard test sends
 2. **`standardSmtp`** (required) — SMTP config for sending most tests via ASU Gmail (smtp.gmail.com)
-3. **`manipulatedSmtp`** (optional) — SMTP config for tests 22/23 that manipulate the From Name
+3. **`manipulatedSmtp`** (optional) — SMTP config for tests 10, 14 and 23A-23C that send from a different From address
 
 **Credentials Safety:** Never collect passwords, tokens, or SMTP credentials via chat. Create the file with placeholders and open it in the editor for the user to fill in directly.
 
@@ -569,8 +569,7 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
 ### Step 3.3: Send Email via SMTP
 
 All tests are sent via the `smtp-sender.js` module. The mode is determined by the test category:
-- Tests 22/23 (contact-matching): use `--mode manipulated`
-- All other tests: use `--mode standard` (default)
+- You do not choose the mode: `smtp-sender.js` uses `manipulatedSmtp` when the test JSON says `"sendMethod": "smtp-manipulated"` (tests 10, 14, 23A-23C) and `standardSmtp` otherwise. `--mode standard|manipulated` overrides this only for debugging
 
 ```zsh
 node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-config <configPath> --credentials <credentialsPath> --env <ENV_NAME> --timestamp <TS> [--mode manipulated]
@@ -791,7 +790,7 @@ This agent orchestrates the following existing Node.js modules. Do NOT reimpleme
 
 **smtp-sender modes:**
 - `--mode standard` (default): Sends via `standardSmtp` config (smtp.gmail.com). Used for all tests except 22/23.
-- `--mode manipulated`: Sends via `manipulatedSmtp` config. Used for tests 22/23 (From Name manipulation).
+- `--mode manipulated`: Sends via `manipulatedSmtp` config. Chosen automatically for tests whose `sendMethod` is `smtp-manipulated` (10, 14, 23A-23C).
 - `--env <ENV>`: Specifies which environment's primary email to send TO (DEV, QA, UAT).
 
 For Salesforce queries and record operations, use the SF CLI directly:
@@ -809,7 +808,7 @@ For Salesforce queries and record operations, use the SF CLI directly:
 - All shell commands must be **macOS zsh-compatible**. Do not use bash-only syntax.
 - Test case files are in `tests/cases/test-XX-description.json` format.
 - Generated .eml files go to `generated-emails/` (gitignored, legacy — no longer primary send method).
-- **All tests are now sent via SMTP.** Tests 22/23 use `--mode manipulated`; all others use `--mode standard` (default).
+- **All tests are now sent via SMTP.** The mode follows the test's `sendMethod` (`smtp-manipulated`: 10, 14, 23A-23C; all others standard).
 - The `sendMethod` field in test case JSON is informational. The agent always uses `smtp-sender.js` with the appropriate `--mode`.
 - Each test uses a `{{timestamp}}` in the subject for isolation. Generate a fresh timestamp (Unix epoch milliseconds) at the start of each test.
 - The `verification.type` field hints at what the test expects:

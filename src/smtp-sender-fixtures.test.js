@@ -71,3 +71,17 @@ describe('TLS verification', () => {
     t.close();
   });
 });
+
+describe('resolveMode', () => {
+  const { resolveMode } = smtpSender;
+  it('follows the test case sendMethod when --mode is not given', () => {
+    expect(resolveMode(parseArgs([]), { sendMethod: 'smtp-manipulated' })).toBe('manipulated');
+    expect(resolveMode(parseArgs([]), { sendMethod: 'smtp' })).toBe('standard');
+    expect(resolveMode(parseArgs([]), { sendMethod: 'eml' })).toBe('standard');
+    expect(resolveMode(parseArgs([]), null)).toBe('standard');
+  });
+  it('an explicit --mode wins', () => {
+    expect(resolveMode(parseArgs(['--mode', 'standard']), { sendMethod: 'smtp-manipulated' })).toBe('standard');
+    expect(resolveMode(parseArgs(['--mode', 'manipulated']), { sendMethod: 'smtp' })).toBe('manipulated');
+  });
+});

@@ -275,8 +275,10 @@ Credentials are stored in `credentials.json` in the external config directory.
 
 | Mode | Config Block | Used By | Purpose |
 |------|-------------|---------|---------|
-| `standard` | `standardSmtp` | Tests 02-21, 24-40 | Send from authenticated Gmail account |
-| `manipulated` | `manipulatedSmtp` | Tests 10, 14, 22A-23C | Control From header (name/address spoofing) |
+| `standard` | `standardSmtp` | every test except those below (including 22A-22C, which change only the From display name) | Send from authenticated Gmail account |
+| `manipulated` | `manipulatedSmtp` | Tests 10, 14, 23A-23C | Control the From address (spoofing) |
+
+The mode is chosen from each test's `"sendMethod"` (`smtp-manipulated` selects the second server). `--mode` on the command line only overrides that for debugging.
 
 ### Gmail App Password Setup
 
@@ -358,7 +360,8 @@ Tests with an `emails` array (e.g., test 11 for dedup, test 14 for different sen
 | duplicates (14) | **manipulated** | Requires different From addresses |
 | attachments (15-20, 38) | standard | Some require precondition Cases; 38 needs `Email_Logging__c.Attachment_Logging__c` on |
 | spam-filter (21) | standard | |
-| contact-matching (22-23) | **manipulated** | Controls From display name |
+| contact-matching (22) | standard | Controls From display name only |
+| contact-matching (23) | **manipulated** | Sends from the alternate address and controls the display name |
 | threading (24-26) | standard | Requires precondition Cases |
 | long-body (27-28, 37) | standard | Uses large generated bodies (37: 33K HTML plus 33K text) |
 | checksum-null (29) | standard | Requires precondition CLI-created Case |
@@ -512,9 +515,9 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 19 | attachments | Accepted type (.txt) on reply → stored as file on EmailMessage | standard | Case precondition |
 | 20 | attachments | .p7s dropped, valid attachment kept | standard | Generated test files |
 | 21 | spam-filter | Spam term in subject blocks Case creation | standard | Spam filter records |
-| 22A | contact-matching | Matching From Name → correct Contact | **manipulated** | Contact precondition |
-| 22B | contact-matching | Non-matching From Name → new Contact created | **manipulated** | Contact precondition |
-| 22C | contact-matching | Blank From Name → email-only match | **manipulated** | Contact precondition |
+| 22A | contact-matching | Matching From Name → correct Contact | standard | Contact precondition |
+| 22B | contact-matching | Non-matching From Name → new Contact created | standard | Contact precondition |
+| 22C | contact-matching | Blank From Name → email-only match | standard | Contact precondition |
 | 23A | contact-matching | Matching From Name (variant 2) | **manipulated** | Contact precondition |
 | 23B | contact-matching | Non-matching From Name (variant 2) | **manipulated** | Contact precondition |
 | 23C | contact-matching | Blank From Name (variant 2) | **manipulated** | Contact precondition |
