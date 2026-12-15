@@ -138,6 +138,17 @@ describe('tests/cases', () => {
     }
   });
 
+  it('{{thread_id}} is always used bare (never wrapped in ref:..:ref) and comes from a create-case precondition', () => {
+    for (const { file, tc } of cases) {
+      const text = JSON.stringify(tc);
+      if (!text.includes('{{thread_id}}')) continue;
+      expect(text, `${file} wraps {{thread_id}}`).not.toMatch(/ref:_?\{\{thread_id\}\}/);
+      expect(text, `${file} wraps {{thread_id}}`).not.toMatch(/\{\{thread_id\}\}:ref/);
+      const outputs = (tc.preconditions || []).filter((p) => p.type === 'create-case').flatMap((p) => p.outputs || []);
+      expect(outputs, `${file} needs a create-case precondition with outputs including thread_id`).toContain('thread_id');
+    }
+  });
+
   it('test 39 uses a short body that ends in CRLF newlines, below the 31,500 character cut', () => {
     const tc = cases.find((c) => c.tc.id === '39').tc;
     for (const e of tc.emails) {

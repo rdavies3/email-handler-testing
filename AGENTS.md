@@ -551,7 +551,7 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
   ```zsh
   sf data create record --sobject Case --values "Subject='<subject>' Status='<status>' Origin__c='<origin>'" --target-org <orgAlias> --json
   ```
-  Capture the resulting Case ID and any thread_id from the response.
+  Capture the resulting Case ID. For `thread_id`, read the Case back (`sf data query --query "SELECT Thread_Id__c FROM Case WHERE Id='<caseId>'"`) and turn the value into the COMPLETE reference `ref:<token>:ref` with `toThreadReference` in `src/thread-id.js` (it keeps a value that is already complete). Use that value for `{{thread_id}}` everywhere: tests write the bare `{{thread_id}}` in the subject or body, never `ref:{{thread_id}}` or `ref:_{{thread_id}}:ref`. Never use the Case Id as the thread id.
 
 - **`ensure-contact`**: Verify or create the required Contact:
   ```zsh
@@ -605,7 +605,7 @@ sf data query --query "<SOQL_QUERY>" --target-org <orgAlias> --json
 Replace template variables in the SOQL:
 - `{{timestamp}}` → the timestamp used when generating the email
 - `{{caseId}}` → the Case ID from a previous query result or precondition
-- `{{thread_id}}` → the thread ID from a precondition
+- `{{thread_id}}` → the complete `ref:<token>:ref` reference of the precondition Case (see Step 3.2, `src/thread-id.js`)
 - `{{primary_email}}` → from loaded config
 - `{{org_wide_email}}` → from loaded config
 - `{{smtp_sender_email}}` and `{{sender_email}}` → `senderEmail` from the loaded config (the credentials sender)

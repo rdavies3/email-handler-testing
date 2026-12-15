@@ -33,6 +33,7 @@
     },
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-18-{{timestamp}}",
         "Status": "New",
@@ -55,6 +56,17 @@
           {
             "field": "Id",
             "operator": "not_null"
+          }
+        ]
+      },
+      {
+        "object": "Case",
+        "filter": "Subject LIKE '%Test-18-{{timestamp}}%'",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
           }
         ]
       },

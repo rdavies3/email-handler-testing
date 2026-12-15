@@ -6,7 +6,7 @@
   "plainSummary": "Replies to a Closed Case and checks the Case is reopened (Status Re-Opened).",
   "emailProperties": {
     "to": "{{primary_email}}",
-    "subject": "Re: Test-07-{{timestamp}} ref:{{thread_id}}",
+    "subject": "Re: Test-07-{{timestamp}} {{thread_id}}",
     "textBody": "This is a reply to a closed case. Please reopen it.",
     "htmlBody": "<p>This is a reply to a closed case. Please reopen it.</p>",
     "attachments": [],
@@ -17,6 +17,7 @@
   "preconditions": [
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-07-{{timestamp}}",
         "Status": "Closed",

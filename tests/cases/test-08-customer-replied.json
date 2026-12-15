@@ -6,7 +6,7 @@
   "plainSummary": "Replies to an open Case and checks its Status changes to Customer Replied.",
   "emailProperties": {
     "to": "{{primary_email}}",
-    "subject": "Re: Test-08-{{timestamp}} ref:{{thread_id}}",
+    "subject": "Re: Test-08-{{timestamp}} {{thread_id}}",
     "textBody": "This is a customer reply to an open case.",
     "htmlBody": "<p>This is a customer reply to an open case.</p>",
     "attachments": [],
@@ -17,6 +17,7 @@
   "preconditions": [
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-08-{{timestamp}}",
         "Status": "{{open_case_status}}",

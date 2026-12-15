@@ -24,6 +24,7 @@
   "preconditions": [
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-19-{{timestamp}}",
         "Status": "New"
