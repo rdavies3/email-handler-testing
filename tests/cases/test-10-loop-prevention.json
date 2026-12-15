@@ -1,5 +1,6 @@
 {
   "id": "10",
+  "confluence": ["8"],
   "name": "Email from the org-wide address creates one Case and causes no loop",
   "category": "loop-prevention",
   "description": "Confluence plan test 8: an email sent from the org-wide address must not cause a loop, 'either by creating more cases OR by responding to itself on the single case'. The handler has no sender-equals-org-wide check (CaseInboundEmailHandler.qa.cls); loop control is only the most-recent-Case duplicate rule (lines 363 to 401). So the expected result is ONE Case for the email, ONE outgoing auto-response on it, and no second Case or second inbound message created from that auto-response. The plan also needs the Case Routing Address of the receiving alias to have an auto-response set up. Because a loop would show up late, a PASS is only trustworthy after the full poll window.",

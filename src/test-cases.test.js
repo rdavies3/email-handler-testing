@@ -149,6 +149,19 @@ describe('tests/cases', () => {
     }
   });
 
+  it('every test names its Confluence plan test(s) in "confluence" and appears in docs/confluence-test-mapping.md', () => {
+    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'confluence-test-mapping.md'), 'utf8');
+    for (const { file, tc } of cases) {
+      expect(Array.isArray(tc.confluence), `${file} needs a "confluence" array (may be empty)`).toBe(true);
+      for (const n of tc.confluence) {
+        const m = /^(\d{1,2})([A-Za-z]?)$/.exec(n);
+        expect(m, `${file}: bad plan number ${n}`).not.toBeNull();
+        expect(Number(m[1]) >= 1 && Number(m[1]) <= 30, `${file}: plan test ${n} is outside 1 to 30`).toBe(true);
+      }
+      expect(new RegExp(`(^|[^0-9A-Za-z])${tc.id}([^0-9A-Za-z]|$)`, 'm').test(doc), `${file}: id ${tc.id} missing from the mapping doc`).toBe(true);
+    }
+  });
+
   it('test 39 uses a short body that ends in CRLF newlines, below the 31,500 character cut', () => {
     const tc = cases.find((c) => c.tc.id === '39').tc;
     for (const e of tc.emails) {

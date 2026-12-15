@@ -1,5 +1,6 @@
 {
   "id": "24",
+  "confluence": ["20A"],
   "name": "Thread ID in subject associates email with existing Case",
   "category": "threading",
   "description": "Verifies that when an email subject contains a valid Case_Thread_ID referencing a pre-existing Case, the email is threaded to that Case and no new Case is created",

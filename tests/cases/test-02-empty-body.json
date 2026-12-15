@@ -1,5 +1,6 @@
 {
   "id": "02",
+  "confluence": ["2"],
   "name": "Empty body creates case with subject",
   "category": "basic-creation",
   "description": "Verifies that an email with an empty body creates a Case record with the subject field matching the email subject exactly",

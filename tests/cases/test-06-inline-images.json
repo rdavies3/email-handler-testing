@@ -1,5 +1,6 @@
 {
   "id": "06",
+  "confluence": ["7"],
   "name": "Inline images stored as files on the EmailMessage and the Case",
   "category": "basic-creation",
   "description": "Verifies that inline images are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink. The handler also links the file to the Case itself (Visibility AllUsers, so it shows in My ASU) and rewrites the cid: reference in the EmailMessage HtmlBody to the rendition URL /sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId> (PR 9472; the old /version/download/ form only downloaded the file, it did not display inline).",

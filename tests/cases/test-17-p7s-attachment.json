@@ -1,5 +1,6 @@
 {
   "id": "17",
+  "confluence": ["13"],
   "name": "p7s attachment dropped with no file stored",
   "category": "attachments",
   "description": "Verifies that an email with a .p7s file attachment creates a Case but the .p7s attachment is silently dropped — no file (ContentDocumentLink) is created and no rejection email is sent",

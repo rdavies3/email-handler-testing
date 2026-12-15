@@ -1,5 +1,6 @@
 {
   "id": "29",
+  "confluence": ["27"],
   "name": "Existing Case with null checksum does not prevent new Case creation",
   "category": "checksum-null",
   "description": "Verifies that when a Case exists without a checksum value (created via SF CLI, bypassing email handler) and an email with identical subject and body is received, a new Case is still created because the null checksum does not match. The duplicate check only compares the sender Contact's most recent Case (CaseInboundEmailHandler.qa.cls lines 363 to 405), so the precondition Case is linked to the sender's Contact (ensure-contact, ContactId). A Case with no Contact is never compared and would make this test pass vacuously. Also asserts that exactly two Cases for the subject belong to that Contact, and that exactly one of them has a checksum (the new one).",

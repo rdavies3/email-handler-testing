@@ -1,5 +1,6 @@
 {
   "id": "23A",
+  "confluence": ["23"],
   "name": "Matching From Name with alternate contact associates correctly",
   "category": "contact-matching",
   "description": "Verifies that when a manipulated From Name matches a different Contact's FirstName and LastName (alternate sender/contact), the Case ContactId references that matching Contact. Asserts Case.ContactId equals the Contact the precondition ensured (a non-empty ContactId alone is also true when the handler creates a new Contact). Caveat: if the sender address also belongs to a real External_Mastered ASU Contact in the sandbox, the matcher prefers that Contact (IncomingCommunicationContactMatcher.qa.cls lines 61 to 111) and this assertion fails for that reason; use a sender that is not a real person.",

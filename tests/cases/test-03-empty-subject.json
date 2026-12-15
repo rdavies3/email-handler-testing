@@ -1,5 +1,6 @@
 {
   "id": "03",
+  "confluence": ["3"],
   "name": "Empty subject creates case with sender-based subject",
   "category": "basic-creation",
   "description": "Verifies that an email with an empty subject creates a Case record with subject set to 'Email Received From: <sender email address>'",

@@ -1,5 +1,6 @@
 {
   "id": "09",
+  "confluence": ["20A"],
   "name": "Reply threads to existing Case without creating new Case",
   "category": "lifecycle",
   "description": "Verifies that a reply email with a valid Case_Thread_ID is threaded to the existing Case and no new Case is created",

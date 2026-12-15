@@ -1,5 +1,6 @@
 {
   "id": "08",
+  "confluence": ["17"],
   "name": "Reply to open Case updates status to Customer Replied",
   "category": "lifecycle",
   "description": "Verifies that replying to an open Case with a valid thread id changes the Case status to Customer Replied. The handler sets Customer Replied only when the Case is not closed and its Status is not New and not Re-Opened (CaseInboundEmailHandler.qa.cls line 464; Confluence plan test 17 says to change the status away from New first). The precondition Case therefore starts in {{open_case_status}} (env-config environments.<ENV>.openCaseStatus, default 'Waiting on Customer', unverified against the org Status picklist: set it to a real open Status that is neither New nor Re-Opened).",

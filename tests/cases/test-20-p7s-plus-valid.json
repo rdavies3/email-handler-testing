@@ -1,5 +1,6 @@
 {
   "id": "20",
+  "confluence": ["13"],
   "name": "p7s attachment dropped while valid attachments stored",
   "category": "attachments",
   "description": "Verifies that when an email includes both a .p7s attachment and a valid attachment, the .p7s is silently dropped while the valid attachment is stored as a Lightning file (ContentVersion) linked to the inbound EmailMessage",

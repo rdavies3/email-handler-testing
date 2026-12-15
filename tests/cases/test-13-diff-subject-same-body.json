@@ -1,5 +1,6 @@
 {
   "id": "13",
+  "confluence": ["11A", "11B"],
   "name": "Different subject but same body creates two Cases",
   "category": "duplicates",
   "description": "Verifies that two emails with different subjects but identical body content are not treated as duplicates and result in two separate Cases.",

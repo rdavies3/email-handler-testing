@@ -1,5 +1,6 @@
 {
   "id": "18",
+  "confluence": ["14"],
   "name": "Rejected attachment type on reply sends rejection email",
   "category": "attachments",
   "description": "Verifies that when a reply to an existing Case includes an attachment with a file type not in the accepted types list, a rejection email is sent to the sender and no file (ContentDocumentLink) is created",

@@ -1,5 +1,6 @@
 {
   "id": "33",
+  "confluence": ["29d"],
   "name": "Email body ~4MB creates Case and EmailMessage",
   "category": "body-size",
   "description": "Verifies that an email with a body of approximately 4MB (4,194,304 bytes) creates a Case and an associated EmailMessage record.",

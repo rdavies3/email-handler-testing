@@ -1,5 +1,6 @@
 {
   "id": "35",
+  "confluence": ["29f"],
   "name": "Email body ~16MB creates Case and EmailMessage",
   "category": "body-size",
   "description": "Verifies that an email with a body of approximately 16 MiB (16,777,216 bytes) creates a Case and an inbound EmailMessage, as the Confluence plan requires for sizes up to 16 MB. The Case Description holds the first 31,500 characters (CaseInboundEmailHandler.qa.cls line 284). The Confluence plan (test 29) says 16 MB total and under should pass and over 16 MB fails; this body is exactly 16 MiB before MIME overhead, so it is the boundary case and may fail on the 16 MiB total, in which case the failure is the finding. If the mail provider refuses to send a message this large the sender reports an ERROR, not a pass. Before this change the test only recorded what it saw and could never fail.",

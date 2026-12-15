@@ -1,5 +1,6 @@
 {
   "id": "11",
+  "confluence": ["9A", "9B"],
   "name": "Exact duplicate email creates only one Case",
   "category": "duplicates",
   "description": "Verifies that two identical emails (same subject, body, and sender) sent within 60 seconds result in only one Case being created due to deduplication logic.",

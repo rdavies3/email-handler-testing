@@ -1,5 +1,6 @@
 {
   "id": "04",
+  "confluence": ["3"],
   "name": "Text body creates case with full description",
   "category": "basic-creation",
   "description": "Verifies that a plain text email body is stored in Case.Description with no characters omitted or truncated",

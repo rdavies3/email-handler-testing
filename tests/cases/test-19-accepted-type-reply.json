@@ -1,5 +1,6 @@
 {
   "id": "19",
+  "confluence": ["15"],
   "name": "Accepted attachment type on reply stored with no rejection",
   "category": "attachments",
   "description": "Verifies that when a reply to an existing Case includes an attachment with a valid file type, the attachment is stored as a Lightning file (ContentVersion) linked to the EmailMessage via ContentDocumentLink, no rejection email is sent, and no new Case is created",

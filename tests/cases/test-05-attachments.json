@@ -1,5 +1,6 @@
 {
   "id": "05",
+  "confluence": ["12"],
   "name": "Attachments stored as files on the EmailMessage",
   "category": "basic-creation",
   "description": "Verifies that email attachments are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink",
