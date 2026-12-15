@@ -482,6 +482,16 @@ sf org display --target-org <orgAlias> --json
   ```
   Wait for them to complete the browser login, then re-verify.
 
+### Step 1.5: Org preflight (read-only)
+
+Check that the org has the configuration the tests assume (spam filter terms, logging flags, valid attachment types, reopen threshold, Case Assignment Rules for the aliases, org-wide address, Case Status values):
+
+```zsh
+node src/org-preflight.js --env <ENV_NAME> --config <configPath> --credentials <credentialsPath> --json
+```
+
+It runs SELECT queries only (`node src/org-preflight.js --env <ENV> --dry-run` prints them without connecting). Keep `tests` from the output: every test whose `status` is `SKIPPED` is recorded as SKIPPED with its `reasons` as `failure.details`, and you do NOT run its preconditions or send its email. SKIPPED means the org is not set up for that test; it is neither a pass nor a handler failure, and an admin can fix the org setting and re-run. If the preflight exits 2, the org is not logged in or unreachable: go back to Step 1.4.
+
 ---
 
 ## Phase 2: Test Selection

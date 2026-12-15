@@ -305,6 +305,10 @@ The smtp-sender automatically forces `secure: true` when port 465 is configured,
 
 ---
 
+## Org Preflight (read-only)
+
+`node src/org-preflight.js --env QA` reads the sandbox configuration the tests assume and lists which tests would be **SKIPPED** (never FAIL) because the org lacks it: `Email_Case_Filter__c` rows (test 21), `Email_Logging__c` flags (Spam, Attachment), `Valid Attachment Types`, `Attachment Limit`, `Reopen Closed Case Threshold`, the rejected-attachment template, Case Assignment Rules for the three aliases, the org-wide address, and the Case Status values of tests 07 and 08. It also refuses to continue on a non-sandbox org, and warns when a spam filter would reject every test email. It runs only SELECT queries; `--dry-run` prints them without connecting, `--json` prints a machine readable result. The AI agent runs it before the tests (AGENTS.md Step 1.5).
+
 ## Running Tests
 
 ### All Tests via SMTP
