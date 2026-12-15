@@ -85,6 +85,22 @@
             "value": 1
           }
         ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          },
+          {
+            "field": "ContentDocument.Title",
+            "operator": "contains",
+            "value": "test-small.txt"
+          }
+        ]
       }
     ]
   }

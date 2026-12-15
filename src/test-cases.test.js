@@ -111,6 +111,33 @@ describe('tests/cases', () => {
     }
   });
 
+  it('no test asserts the pre-PR-9472 inline image URL form', () => {
+    for (const { file, tc } of cases) {
+      const asserted = JSON.stringify(tc.verification);
+      expect(asserted, `${file} still asserts /version/download/`).not.toContain('/version/download/');
+    }
+    const t36 = cases.find((c) => c.tc.id === '36').tc;
+    expect(JSON.stringify(t36.verification)).toContain('renditionDownload?rendition=ORIGINAL_Png&versionId=');
+  });
+
+  it('every test that expects a stored email file also asserts the Case link, and the rejected-file tests assert none', () => {
+    const emailLink = (q) => q.object === 'ContentDocumentLink' && q.filter.includes('FROM EmailMessage');
+    const caseLink = (q) => q.object === 'ContentDocumentLink' && /LinkedEntityId = '\{\{caseId\}\}'/.test(q.filter);
+    const count = (q) => (q.assertions.find((a) => a.field === 'recordCount') || {}).value;
+    for (const id of ['05', '06', '15', '16', '19', '20', '36']) {
+      const tc = cases.find((c) => c.tc.id === id).tc;
+      const q = tc.verification.queries.find(caseLink);
+      expect(q, `test ${id} needs a Case-link query`).toBeDefined();
+      expect(q.filter, `test ${id}`).toContain("Visibility = 'AllUsers'");
+      expect(count(q), `test ${id}`).toBeGreaterThan(0);
+    }
+    for (const id of ['17', '18']) {
+      const tc = cases.find((c) => c.tc.id === id).tc;
+      expect(tc.verification.queries.filter(emailLink).map(count)).toEqual([0]);
+      expect(tc.verification.queries.filter(caseLink).map(count)).toEqual([0]);
+    }
+  });
+
   it('test 39 uses a short body that ends in CRLF newlines, below the 31,500 character cut', () => {
     const tc = cases.find((c) => c.tc.id === '39').tc;
     for (const e of tc.emails) {

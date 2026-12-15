@@ -46,6 +46,13 @@
         "assertions": [
           { "field": "recordCount", "operator": "equals", "value": 0 }
         ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 0 }
+        ]
       }
     ]
   }

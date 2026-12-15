@@ -45,6 +45,14 @@
           { "field": "ContentDocument.Title", "operator": "contains", "value": "test-small" },
           { "field": "ContentDocument.Title", "operator": "contains", "value": "test-1mb" }
         ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 2 },
+          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-1mb" }
+        ]
       }
     ]
   }

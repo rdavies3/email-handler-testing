@@ -371,7 +371,7 @@ sf data query --query "SELECT Id, Subject, CaseNumber FROM Case WHERE Subject = 
 
 ### Attachment Verification
 
-**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. They are not linked to the Case itself and they are no longer legacy `Attachment` records. This was observed in QA (handler modified 2026-10-21). The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
+**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. Since PR #9472 (the My ASU fix, merging to qa) each file is linked to **both** the inbound EmailMessage and the Case itself (`Visibility = 'AllUsers'`, so it shows in My ASU). They are no longer legacy `Attachment` records. Before that change (QA handler modified 2026-10-21) files were linked only to the EmailMessage and a query on the Case id returned 0 rows; run these tests only against a handler that has PR #9472, otherwise the Case-link checks fail. The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
 
 ```sql
 -- CORRECT: files are linked to the EmailMessage(s) on the Case
@@ -379,17 +379,22 @@ SELECT ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.Con
 FROM ContentDocumentLink
 WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')
 
+-- ...and, since PR #9472, to the Case itself (visible to the student in My ASU)
+SELECT ContentDocument.Title, Visibility
+FROM ContentDocumentLink
+WHERE LinkedEntityId = '<CaseId>' AND Visibility = 'AllUsers'
+
 -- Not used any more (legacy): Attachment records on the Case
 SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
 ```
 
-`ContentDocument.Title` includes the file extension (for example `test-small.txt`), and `ContentDocument.ContentSize` is the size in bytes. Filtered attachments (`.p7s`) and rejected types produce no `ContentDocumentLink` rows, so those tests assert a count of 0. `ContentDocumentLink` on the Case id returned 0 rows in every test, so do not query the Case directly. The test case JSON files use `"object": "ContentDocumentLink"` with this filter; assertion fields may use relationship paths such as `ContentDocument.Title`.
+`ContentDocument.Title` includes the file extension (for example `test-small.txt`), and `ContentDocument.ContentSize` is the size in bytes. Filtered attachments (`.p7s`) and rejected types produce no `ContentDocumentLink` rows on the EmailMessage or on the Case, so tests 17 and 18 assert a count of 0 for both. Tests 05, 06, 15, 16, 19, 20 and 36 also assert one Case link per stored file with `Visibility = 'AllUsers'`. The lost-email path (tests 18 and 38) links its file only to the LostEmail__c. The test case JSON files use `"object": "ContentDocumentLink"` with this filter; assertion fields may use relationship paths such as `ContentDocument.Title`.
 
 #### Inline Images (CID)
 
 `src/smtp-sender.js` sends `emailProperties.inlineImages` as real inline MIME parts (`buildInlineAttachments`: nodemailer attachment with `cid` set to `contentId` and `contentDisposition: 'inline'`), so the email carries a `Content-ID` header and the HTML can reference it as `<img src="cid:...">`. This applies to single-email tests only: the `emails` array path (tests 11-14, 39, 40) sends text and HTML bodies but no attachments or inline images.
 
-Test 06 uses it. In a QA run of test 06 the handler stored the image as a file linked to the inbound EmailMessage and rewrote the `cid:` reference in `HtmlBody` to `/sfc/servlet.shepherd/version/download/<ContentVersionId>` (recorded in `.agents/tasks/sync-handler-tests/status-and-gaps.md`). Test 06 asserts the file and that URL form. Whether the rewritten URL actually renders as an image in the Case Feed is not something a SOQL check can prove.
+Test 06 uses it. In a QA run of test 06 the handler stored the image as a file linked to the inbound EmailMessage and rewrote the `cid:` reference in `HtmlBody` to `/sfc/servlet.shepherd/version/download/<ContentVersionId>` (recorded in `.agents/tasks/sync-handler-tests/status-and-gaps.md`). That form only downloads the file and Dawn's image did not display, so PR #9472 changes it to `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId>`, which does render inline. Tests 06 and 36 assert the new form and the Case link. Whether the rewritten URL actually renders as an image in the Case Feed is not something a SOQL check can prove.
 
 ### Threading Verification
 
@@ -517,7 +522,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 33 | body-size | 4MB body → Case created | standard | None |
 | 34 | body-size | 8MB body → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None |
 | 35 | body-size | 16MB body (exactly 16 MiB, the plan's boundary) → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None; the mail provider must accept the message |
-| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/download/` URL in HtmlBody (Dawn's QA test 7) | standard | Generated test files |
+| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=` URL in HtmlBody, file also linked to the Case (Dawn's QA test 7) | standard | Generated test files |
 | 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
 | 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
 | 39 | duplicates | Same short (300 character) body ending in CRLF CRLF sent twice → 1 Case (plan test 9A with a trailing newline, Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |

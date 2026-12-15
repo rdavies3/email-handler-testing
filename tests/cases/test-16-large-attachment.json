@@ -47,6 +47,14 @@
           { "field": "ContentDocument.Title", "operator": "equals", "value": "test-large.pdf" },
           { "field": "ContentDocument.ContentSize", "operator": "equals", "value": 5767168 }
         ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 1 },
+          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-large.pdf" }
+        ]
       }
     ]
   }
