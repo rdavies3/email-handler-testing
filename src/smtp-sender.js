@@ -243,6 +243,23 @@ function findMissingVariables(testCase, envConfig, envName) {
 }
 
 /**
+ * Resolve a test case's "to" value into a real routing address.
+ * Empty -> the environment's primary address. {{primary_email}} -> primary (legacy path),
+ * any other {{...}} template ({{secondary_email}}, {{tertiary_email}}, ...) -> resolveTemplateAddress.
+ * A literal address is returned unchanged.
+ * @param {string|undefined} to - emailProperties.to from the test case
+ * @param {object} envConfig - Parsed env-config object
+ * @param {string|null} envName - Target environment name
+ * @param {string|null} [senderEmail] - The senderEmail from credentials
+ * @returns {string} The resolved recipient
+ */
+function resolveTestRecipient(to, envConfig, envName, senderEmail) {
+  if (!to || to.includes('{{primary_email}}')) return resolveRecipientAddress(envConfig, envName);
+  if (to.startsWith('{{')) return resolveTemplateAddress(to, envConfig, envName, senderEmail);
+  return to;
+}
+
+/**
  * Build the From header value based on test case fromNameOverride.
  * @param {*} fromNameOverride - The fromNameOverride value from test case
  * @param {string} senderAddress - The sender email address
@@ -419,11 +436,7 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   const emailProps = testCase.emailProperties || {};
 
   // Resolve recipient — use test case 'to' or fall back to env-config
-  let recipient = emailProps.to || resolveRecipientAddress(envConfig, envName || null);
-  // Replace template variables if present
-  if (recipient.includes('{{primary_email}}')) {
-    recipient = resolveRecipientAddress(envConfig, envName || null);
-  }
+  const recipient = resolveTestRecipient(emailProps.to, envConfig, envName || null, senderAddress);
 
   // Build the From header based on fromNameOverride or explicit from address
   const fromNameOverride = emailProps.fromNameOverride;
@@ -511,10 +524,7 @@ async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddre
       const emailProps = emails[i];
 
       // Resolve recipient
-      let recipient = emailProps.to || resolveRecipientAddress(envConfig, envName || null);
-      if (recipient.includes('{{primary_email}}')) {
-        recipient = resolveRecipientAddress(envConfig, envName || null);
-      }
+      const recipient = resolveTestRecipient(emailProps.to, envConfig, envName || null, senderAddress);
 
       // Resolve From address (supports per-email fromAddress override)
       let fromAddress = senderAddress;
@@ -671,6 +681,7 @@ module.exports = {
   resolveSenderAddress,
   resolveRecipientAddress,
   resolveTemplateAddress,
+  resolveTestRecipient,
   findMissingVariables,
   buildFromHeader,
   createTransport,

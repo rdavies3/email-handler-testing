@@ -13,6 +13,7 @@ const {
   resolveSenderAddress,
   resolveRecipientAddress,
   resolveTemplateAddress,
+  resolveTestRecipient,
   findMissingVariables,
   buildFromHeader,
   createTransport,
@@ -465,6 +466,30 @@ describe('smtp-sender', () => {
       expect(output.success).toBe(false);
       expect(output.error).toBe('auth_failure');
       expect(output.message).toContain('File not found');
+    });
+  });
+
+  describe('resolveTestRecipient', () => {
+    const envConfig = {
+      environments: {
+        QA: {
+          emailAddresses: { primary: 'qa-1@example.com', secondary: 'qa-2@example.com', tertiary: 'qa-3@example.com' },
+        },
+      },
+    };
+
+    it('uses the primary address when "to" is empty or {{primary_email}}', () => {
+      expect(resolveTestRecipient(undefined, envConfig, 'QA')).toBe('qa-1@example.com');
+      expect(resolveTestRecipient('{{primary_email}}', envConfig, 'QA')).toBe('qa-1@example.com');
+    });
+
+    it('resolves {{secondary_email}} and {{tertiary_email}}', () => {
+      expect(resolveTestRecipient('{{secondary_email}}', envConfig, 'QA')).toBe('qa-2@example.com');
+      expect(resolveTestRecipient('{{tertiary_email}}', envConfig, 'QA')).toBe('qa-3@example.com');
+    });
+
+    it('returns a literal address unchanged', () => {
+      expect(resolveTestRecipient('someone@example.com', envConfig, 'QA')).toBe('someone@example.com');
     });
   });
 
