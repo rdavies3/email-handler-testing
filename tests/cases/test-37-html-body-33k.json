@@ -1,0 +1,42 @@
+{
+  "id": "37",
+  "confluence": [],
+  "name": "33,000-character HTML body is stored in full on the EmailMessage",
+  "category": "long-body",
+  "description": "Documents Dawn's QA test 24 (a 33K-character email showed 14K characters in EmailMessage.HtmlBody while TextBody showed 38K). Sends a multipart/alternative email whose HTML part is exactly 33,000 characters ({{body_generator:html=33000}}: a one-line HTML document ending in an END-OF-HTML-BODY marker) and whose plain text part is exactly 33,000 characters. The handler stores both with limitLength(..., field length) (lines 745 and 746 of CaseInboundEmailHandler.qa.cls), so neither should be shortened. Assertions on the inbound EmailMessage: TextBody char_length_equals 33000; HtmlBody char_length_gte 33000 (gte, not equals, so a harmless wrapper added by Salesforce does not cause a false failure) and HtmlBody contains END-OF-HTML-BODY, which proves the tail was not cut off. If HtmlBody comes back near 14,000 characters, that is Dawn's finding reproduced and the failure is real.",
+  "plainSummary": "Sends an email with a 33,000-character HTML part and a matching plain text part and checks the saved email message keeps both in full.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "Test-37-{{timestamp}}",
+    "textBody": "{{body_generator:chars=33000}}",
+    "htmlBody": "{{body_generator:html=33000}}",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null
+  },
+  "sendMethod": "eml",
+  "preconditions": [],
+  "verification": {
+    "type": "case-created",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Subject = 'Test-37-{{timestamp}}'",
+        "assertions": [
+          { "field": "Subject", "operator": "equals", "value": "Test-37-{{timestamp}}" },
+          { "field": "Id", "operator": "not_null" }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
+        "assertions": [
+          { "field": "Id", "operator": "not_null" },
+          { "field": "TextBody", "operator": "char_length_equals", "value": 33000 },
+          { "field": "HtmlBody", "operator": "char_length_gte", "value": 33000 },
+          { "field": "HtmlBody", "operator": "contains", "value": "END-OF-HTML-BODY" }
+        ]
+      }
+    ]
+  }
+}

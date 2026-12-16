@@ -1,8 +1,9 @@
 {
   "id": "29",
+  "confluence": ["27"],
   "name": "Existing Case with null checksum does not prevent new Case creation",
   "category": "checksum-null",
-  "description": "Verifies that when a Case exists without a checksum value (created via SF CLI, bypassing email handler) and an email with identical subject and body is received, a new Case is still created because the null checksum does not match.",
+  "description": "Verifies that when a Case exists without a checksum value (created via SF CLI, bypassing email handler) and an email with identical subject and body is received, a new Case is still created because the null checksum does not match. The duplicate check only compares the sender Contact's most recent Case (CaseInboundEmailHandler.qa.cls lines 363 to 405), so the precondition Case is linked to the sender's Contact (ensure-contact, ContactId). A Case with no Contact is never compared and would make this test pass vacuously. Also asserts that exactly two Cases for the subject belong to that Contact, and that exactly one of them has a checksum (the new one).",
   "plainSummary": "Creates an older Case with no checksum, sends a new email, and checks a new Case is still created.",
   "emailProperties": {
     "to": "{{primary_email}}",
@@ -16,8 +17,18 @@
   "sendMethod": "eml",
   "preconditions": [
     {
+      "type": "ensure-contact",
+      "outputs": ["contactId"],
+      "fields": {
+        "FirstName": "Test",
+        "LastName": "Checksum29",
+        "Email": "{{sender_email}}"
+      }
+    },
+    {
       "type": "create-case-null-checksum",
       "fields": {
+        "ContactId": "{{contactId}}",
         "Subject": "Test-29-Checksum-{{timestamp}}",
         "Description": "This is the body for the checksum null handling test. It will be identical to the precondition Case content.",
         "Status": "New",
@@ -35,6 +46,20 @@
         "filter": "Subject = 'Test-29-Checksum-{{timestamp}}' AND CreatedDate >= {{startTime}}",
         "assertions": [
           { "field": "cnt", "operator": "equals", "value": 2 }
+        ]
+      },
+      {
+        "object": "Case",
+        "filter": "Subject = 'Test-29-Checksum-{{timestamp}}' AND ContactId = '{{contactId}}'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 2 }
+        ]
+      },
+      {
+        "object": "Case",
+        "filter": "Subject = 'Test-29-Checksum-{{timestamp}}' AND Inbound_Email_Checksum__c != null",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 1 }
         ]
       }
     ]

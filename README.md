@@ -152,9 +152,21 @@ Each environment (DEV, QA, UAT) has:
 | `emailAddresses.tertiary` | Tertiary routing address |
 | `orgAlias` | SF CLI alias for this org |
 | `orgWideEmailAddress` | Org-wide email (used for loop prevention) |
+| `senderEmailAlt` | Optional (`null` by default). A second sender address, used as the From address by tests 23A-23C (variable `{{smtp_sender_email_alt}}`). It must be a made-up or team-owned address you can send from through the `manipulated` SMTP server, never a real person's. **Required to run 23A-23C: when it is `null` or absent those tests report SKIPPED with the reason and nothing is sent.** |
+| `openCaseStatus` | Optional. An open Case Status of the target org that is neither `New` nor `Re-Opened`; test 08 creates its precondition Case in this status (variable `{{open_case_status}}`). Default `Waiting on Customer`, taken from the Confluence plan (test 17: "something like Waiting on Customer"). **Unverified against the org's Status picklist: set it to a real value if the default is not in the picklist.** |
 | `acceptedAttachmentTypes` | File extensions the handler accepts |
 | `spamFilterTerms` | Keywords that block Case creation |
 | `timing` | `initialDelay`, `maxRetries`, `retryInterval` for polling. Optional `bodySizePollWindow` (seconds, default 300, minimum 30) is the longer total poll window for body-size tests 30-35, whose emails lag about 5 minutes in the Salesforce queue. When absent, the default of 300 applies. |
+
+#### Template variables for senders and statuses
+
+| Variable | Value |
+|----------|-------|
+| `{{smtp_sender_email}}`, `{{sender_email}}` | `senderEmail` from `credentials.json` (the account the mail is sent from) |
+| `{{smtp_sender_email_alt}}` | `environments.<ENV>.senderEmailAlt` in `env-config.json`; tests that use it are SKIPPED when it is not set |
+| `{{open_case_status}}` | `environments.<ENV>.openCaseStatus` (default `Waiting on Customer`) |
+
+`node src/config-loader.js --env <ENV>` prints all of them (`senderEmail`, `senderEmailAlt`, `openCaseStatus`). `node src/smtp-sender.js` exits with code 4 and prints `"status":"SKIPPED"` and a `reason` when a test needs a variable that is not configured; it sends nothing.
 
 #### Email Address Convention
 
@@ -263,8 +275,10 @@ Credentials are stored in `credentials.json` in the external config directory.
 
 | Mode | Config Block | Used By | Purpose |
 |------|-------------|---------|---------|
-| `standard` | `standardSmtp` | Tests 02-21, 24-35 | Send from authenticated Gmail account |
-| `manipulated` | `manipulatedSmtp` | Tests 10, 14, 22A-23C | Control From header (name/address spoofing) |
+| `standard` | `standardSmtp` | every test except those below (including 22A-22C, which change only the From display name) | Send from authenticated Gmail account |
+| `manipulated` | `manipulatedSmtp` | Tests 10, 14, 23A-23C | Control the From address (spoofing) |
+
+The mode is chosen from each test's `"sendMethod"` (`smtp-manipulated` selects the second server). `--mode` on the command line only overrides that for debugging.
 
 ### Gmail App Password Setup
 
@@ -278,6 +292,10 @@ The standard SMTP uses Gmail with an App Password (NOT your regular password):
 
 The smtp-sender automatically forces `secure: true` when port 465 is configured, regardless of the `secure` field in credentials. This means you can leave `"secure": false` in the config — port 465 always uses implicit TLS.
 
+### Server certificates
+
+`smtp-sender.js` verifies the SMTP server's TLS certificate (the app password crosses that connection). If your own test server uses a self-signed certificate, add `"allowSelfSignedCertificate": true` to that block (`standardSmtp` or `manipulatedSmtp`) in `credentials.json`. Never set it for Gmail.
+
 ### Security Notes
 
 - `credentials.json` is stored on an encrypted volume outside the repo
@@ -287,11 +305,19 @@ The smtp-sender automatically forces `secure: true` when port 465 is configured,
 
 ---
 
+## Confluence plan numbers
+
+The QA plan on Confluence numbers its tests 1 to 30; this framework numbers them 02 to 40. `docs/confluence-test-mapping.md` maps one to the other and marks each plan test Covered, Partly, Not covered or Not automatable. Each test JSON has a `confluence` field with its plan number(s).
+
+## Org Preflight (read-only)
+
+`node src/org-preflight.js --env QA` reads the sandbox configuration the tests assume and lists which tests would be **SKIPPED** (never FAIL) because the org lacks it: `Email_Case_Filter__c` rows (test 21), `Email_Logging__c` flags (Spam, Attachment), `Valid Attachment Types`, `Attachment Limit`, `Reopen Closed Case Threshold`, the rejected-attachment template, Case Assignment Rules for the three aliases, the org-wide address, and the Case Status values of tests 07 and 08. It also refuses to continue on a non-sandbox org, and warns when a spam filter would reject every test email. It runs only SELECT queries; `--dry-run` prints them without connecting, `--json` prints a machine readable result. The AI agent runs it before the tests (AGENTS.md Step 1.5).
+
 ## Running Tests
 
 ### All Tests via SMTP
 
-All 36 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
+All 46 tests are sent via SMTP. The `smtp-sender.js` module handles email delivery and returns a JSON result with the generated timestamp for immediate verification:
 
 ```bash
 node src/smtp-sender.js \
@@ -306,6 +332,10 @@ Output:
 ```json
 {"success":true,"messageId":"<abc@asu.edu>","subject":"Test-04-1784847763576","timestamp":"1784847763576"}
 ```
+
+Pass `--timestamp <digits>` (alias `--run-id`) to fix the value of `{{timestamp}}`. The runner generates one value per test, uses it in the precondition Case subject, and passes the same value to the sender, so the precondition, the email and the queries all agree. Without it the sender uses `Date.now()`.
+
+Attachment and inline image files are found relative to the project root (any working directory works). If a file under `generated-emails/attachments/` is missing, the sender generates the whole set first (the same files as `npm run generate-data`); a file that is still missing is an error.
 
 The `timestamp` and `subject` fields allow immediate SOQL verification without guessing:
 
@@ -331,16 +361,17 @@ Tests with an `emails` array (e.g., test 11 for dedup, test 14 for different sen
 
 | Category | SMTP Mode | Notes |
 |----------|-----------|-------|
-| basic-creation (02-06) | standard | |
+| basic-creation (02-06, 36, 41, 42) | standard | 36 sends a real inline image |
 | lifecycle (07-09) | standard | Requires precondition Cases with thread IDs |
 | loop-prevention (10) | **manipulated** | Spoofs From as org-wide address |
-| duplicates (11-13) | standard | Multiple emails per test |
+| duplicates (11-13, 39, 40) | standard | Multiple emails per test (39: two short bodies ending in CRLF, 30 s apart; 40: two 34K bodies, 30 s apart) |
 | duplicates (14) | **manipulated** | Requires different From addresses |
-| attachments (15-20) | standard | Some require precondition Cases |
+| attachments (15-20, 38) | standard | Some require precondition Cases; 38 needs `Email_Logging__c.Attachment_Logging__c` on |
 | spam-filter (21) | standard | |
-| contact-matching (22-23) | **manipulated** | Controls From display name |
+| contact-matching (22) | standard | Controls From display name only |
+| contact-matching (23) | **manipulated** | Sends from the alternate address and controls the display name |
 | threading (24-26) | standard | Requires precondition Cases |
-| long-body (27-28) | standard | Uses large generated bodies |
+| long-body (27-28, 37) | standard | Uses large generated bodies (37: 33K HTML plus 33K text) |
 | checksum-null (29) | standard | Requires precondition CLI-created Case |
 | body-size (30-35) | standard | 512KB through 16MB bodies |
 
@@ -359,7 +390,7 @@ sf data query --query "SELECT Id, Subject, CaseNumber FROM Case WHERE Subject = 
 
 ### Attachment Verification
 
-**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. They are not linked to the Case itself and they are no longer legacy `Attachment` records. This was observed in QA (handler modified 2026-10-21). The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
+**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. Since PR #9472 (the My ASU fix, merging to qa) each file is linked to **both** the inbound EmailMessage and the Case itself (`Visibility = 'AllUsers'`, so it shows in My ASU). They are no longer legacy `Attachment` records. Before that change (QA handler modified 2026-10-21) files were linked only to the EmailMessage and a query on the Case id returned 0 rows; run these tests only against a handler that has PR #9472, otherwise the Case-link checks fail. The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
 
 ```sql
 -- CORRECT: files are linked to the EmailMessage(s) on the Case
@@ -367,15 +398,22 @@ SELECT ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.Con
 FROM ContentDocumentLink
 WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')
 
+-- ...and, since PR #9472, to the Case itself (visible to the student in My ASU)
+SELECT ContentDocument.Title, Visibility
+FROM ContentDocumentLink
+WHERE LinkedEntityId = '<CaseId>' AND Visibility = 'AllUsers'
+
 -- Not used any more (legacy): Attachment records on the Case
 SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
 ```
 
-`ContentDocument.Title` includes the file extension (for example `test-small.txt`), and `ContentDocument.ContentSize` is the size in bytes. Filtered attachments (`.p7s`) and rejected types produce no `ContentDocumentLink` rows, so those tests assert a count of 0. `ContentDocumentLink` on the Case id returned 0 rows in every test, so do not query the Case directly. The test case JSON files use `"object": "ContentDocumentLink"` with this filter; assertion fields may use relationship paths such as `ContentDocument.Title`.
+`ContentDocument.Title` includes the file extension (for example `test-small.txt`), and `ContentDocument.ContentSize` is the size in bytes. Filtered attachments (`.p7s`) and rejected types produce no `ContentDocumentLink` rows on the EmailMessage or on the Case, so tests 17 and 18 assert a count of 0 for both. Tests 05, 06, 15, 16, 19, 20 and 36 also assert one Case link per stored file with `Visibility = 'AllUsers'`. The lost-email path (tests 18 and 38) links its file only to the LostEmail__c. The test case JSON files use `"object": "ContentDocumentLink"` with this filter; assertion fields may use relationship paths such as `ContentDocument.Title`.
 
 #### Inline Images (CID)
 
-The framework's SMTP sender ignores `inlineImages`, so test 06 sends the PNG as a regular attachment (no `cid:` reference). Test 06 therefore checks file storage only and does not exercise inline-image extraction.
+`src/smtp-sender.js` sends `emailProperties.inlineImages` as real inline MIME parts (`buildInlineAttachments`: nodemailer attachment with `cid` set to `contentId` and `contentDisposition: 'inline'`), so the email carries a `Content-ID` header and the HTML can reference it as `<img src="cid:...">`. This applies to single-email tests only: the `emails` array path (tests 11-14, 39, 40) sends text and HTML bodies but no attachments or inline images.
+
+Test 06 uses it. In a QA run of test 06 the handler stored the image as a file linked to the inbound EmailMessage and rewrote the `cid:` reference in `HtmlBody` to `/sfc/servlet.shepherd/version/download/<ContentVersionId>` (recorded in `.agents/tasks/sync-handler-tests/status-and-gaps.md`). That form only downloads the file and Dawn's image did not display, so PR #9472 changes it to `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId>`, which does render inline. Tests 06 and 36 assert the new form and the Case link. Whether the rewritten URL actually renders as an image in the Case Feed is not something a SOQL check can prove.
 
 ### Threading Verification
 
@@ -469,11 +507,11 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 03 | basic-creation | Empty subject → "Email Received From: sender" | standard | None |
 | 04 | basic-creation | Text body stored in Case.Description | standard | None |
 | 05 | basic-creation | Attachments stored as files linked to the EmailMessage | standard | None |
-| 06 | basic-creation | Inline images (CID) — NOT stored by handler | standard | None |
-| 07 | lifecycle | Reply to closed Case — creates new Case | standard | Closed Case precondition |
-| 08 | lifecycle | Reply to open Case — status transition | standard | Open Case precondition |
+| 06 | basic-creation | Inline image (CID) stored as file on EmailMessage, `cid:` rewritten in HtmlBody | standard | Generated test files |
+| 07 | lifecycle | Reply to closed Case — Case is reopened (Status `Re-Opened`) | standard | Closed Case precondition; `Reopen Closed Case Threshold` > 0 |
+| 08 | lifecycle | Reply to open Case — Status becomes `Customer Replied` | standard | Open Case precondition in `openCaseStatus` (not New, not Re-Opened; default `Waiting on Customer`, unverified) |
 | 09 | lifecycle | Reply with thread ID — no new Case | standard | Case precondition |
-| 10 | loop-prevention | Email from org-wide address blocked | **manipulated** | Org-wide email configured |
+| 10 | loop-prevention | Email from org-wide address: one Case, one auto-response, no second Case or inbound reply (plan test 8) | **manipulated** | Org-wide email configured; the routing address has an auto-response |
 | 11 | duplicates | Exact duplicate → 1 Case | standard | None |
 | 12 | duplicates | Same subject, diff body → 2 Cases | standard | None |
 | 13 | duplicates | Diff subject, same body → 2 Cases | standard | None |
@@ -485,24 +523,31 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 19 | attachments | Accepted type (.txt) on reply → stored as file on EmailMessage | standard | Case precondition |
 | 20 | attachments | .p7s dropped, valid attachment kept | standard | Generated test files |
 | 21 | spam-filter | Spam term in subject blocks Case creation | standard | Spam filter records |
-| 22A | contact-matching | Matching From Name → correct Contact | **manipulated** | Contact precondition |
-| 22B | contact-matching | Non-matching From Name → new Contact created | **manipulated** | Contact precondition |
-| 22C | contact-matching | Blank From Name → email-only match | **manipulated** | Contact precondition |
+| 22A | contact-matching | Matching From Name → correct Contact | standard | Contact precondition |
+| 22B | contact-matching | Non-matching From Name → new Contact created | standard | Contact precondition |
+| 22C | contact-matching | Blank From Name → email-only match | standard | Contact precondition |
 | 23A | contact-matching | Matching From Name (variant 2) | **manipulated** | Contact precondition |
 | 23B | contact-matching | Non-matching From Name (variant 2) | **manipulated** | Contact precondition |
 | 23C | contact-matching | Blank From Name (variant 2) | **manipulated** | Contact precondition |
 | 24 | threading | Thread ID in subject → threads to Case | standard | Case precondition |
 | 25 | threading | Thread ID in body → threads to Case | standard | Case precondition |
 | 26 | threading | Invalid thread ID → new Case | standard | None |
-| 27 | long-body | 34K char body — truncated in Description | standard | None |
-| 28 | long-body | 34K char body — multiple Contact match | standard | Multiple Contacts |
-| 29 | checksum-null | CLI-created Case (null checksum) doesn't block new Case | standard | CLI Case precondition |
+| 27 | long-body | 34K char body — Description truncated at 31,500 characters | standard | Single Contact for the sender |
+| 28 | long-body | 34K char body — multiple Contact match, Description is the 62-character duplicate-Contact note plus 31,500 characters (31,562) | standard | Multiple Contacts |
+| 29 | checksum-null | CLI-created Case (null checksum, linked to the sender's Contact) doesn't block new Case | standard | Contact for the sender plus CLI Case precondition |
 | 30 | body-size | 512KB body → Case created | standard | None |
 | 31 | body-size | 1MB body → Case created | standard | None |
 | 32 | body-size | 2MB body → Case created | standard | None |
 | 33 | body-size | 4MB body → Case created | standard | None |
-| 34 | body-size | 8MB body → Case created | standard | None |
-| 35 | body-size | 16MB body → Case created | standard | None |
+| 34 | body-size | 8MB body → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None |
+| 35 | body-size | 16MB body (exactly 16 MiB, the plan's boundary) → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None; the mail provider must accept the message |
+| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=` URL in HtmlBody, file also linked to the Case (Dawn's QA test 7) | standard | Generated test files |
+| 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
+| 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
+| 39 | duplicates | Same short (300 character) body ending in CRLF CRLF sent twice → 1 Case (plan test 9A with a trailing newline, Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |
+| 40 | duplicates | LONG-BODY variant: same 34K body sent twice → 1 Case. The trailing newlines are cut off at 31,500 characters, so this does not test trailing whitespace. May fail: a failure is the finding | standard | Single Contact for the sender |
+| 41 | basic-creation | No subject, no body, one attachment: Description "Attachment received at" (Confluence plan test 4) | standard | `txt` valid in the org |
+| 42 | basic-creation | No subject, no body, no attachment: Description "without email body or attachment" (plan test 5) | standard | None |
 
 ---
 
@@ -524,7 +569,7 @@ email-handler-testing/
 │   ├── config-resolver.js             # External config path resolution
 │   ├── report-generator.js            # PDF report generation
 │   ├── attachment-generator.js        # Test file generation
-│   ├── body-generator.js              # Large email body generation
+│   ├── body-generator.js              # Large email body generation (text, HTML, {{body_generator:...}} placeholders)
 │   └── utils/
 │       ├── mime-helpers.js             # MIME encoding utilities
 │       └── validators.js              # Schema validation
@@ -539,10 +584,10 @@ email-handler-testing/
 ├── tests/                             # Test case definitions
 │   └── cases/                         # One JSON file per test case
 │       ├── test-02-empty-body.json
-│       └── ... (test-03 through test-35)
+│       └── ... (test-03 through test-40)
 │
 ├── config/                            # Configuration schema
-│   └── schema.json                    # JSON Schema for env-config
+│   └── schema.json                    # JSON Schema for env-config (not test cases or assertion operators)
 │
 └── generated-emails/                  # Output directory (gitignored)
     ├── attachments/                   # Generated test attachment files

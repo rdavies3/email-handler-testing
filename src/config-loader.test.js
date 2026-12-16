@@ -405,6 +405,32 @@ describe('resolveConfig', () => {
     expect(resolved.timing.retryInterval).toBe(10);
   });
 
+  it('resolves senderEmailAlt to null and openCaseStatus to the documented default when unset', () => {
+    const resolved = resolveConfig(validEnvConfig, validCredentials, 'DEV');
+    expect(resolved.senderEmailAlt).toBeNull();
+    expect(resolved.openCaseStatus).toBe('Waiting on Customer');
+  });
+
+  it('passes senderEmailAlt and openCaseStatus through when set', () => {
+    const cfg = JSON.parse(JSON.stringify(validEnvConfig));
+    cfg.environments.DEV.senderEmailAlt = 'alt@example.com';
+    cfg.environments.DEV.openCaseStatus = 'Working';
+    expect(validateEnvConfig(cfg, 'DEV')).toEqual([]);
+    const resolved = resolveConfig(cfg, validCredentials, 'DEV');
+    expect(resolved.senderEmailAlt).toBe('alt@example.com');
+    expect(resolved.openCaseStatus).toBe('Working');
+  });
+
+  it('rejects a non-string senderEmailAlt or openCaseStatus, accepts null', () => {
+    const cfg = JSON.parse(JSON.stringify(validEnvConfig));
+    cfg.environments.DEV.senderEmailAlt = 5;
+    cfg.environments.DEV.openCaseStatus = '';
+    expect(validateEnvConfig(cfg, 'DEV').length).toBe(2);
+    cfg.environments.DEV.senderEmailAlt = null;
+    cfg.environments.DEV.openCaseStatus = null;
+    expect(validateEnvConfig(cfg, 'DEV')).toEqual([]);
+  });
+
   it('includes categories in resolved config', () => {
     const resolved = resolveConfig(validEnvConfig, validCredentials, 'DEV');
     expect(resolved.categories['basic-creation']).toEqual(['02', '03', '04']);

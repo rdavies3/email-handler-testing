@@ -3,6 +3,11 @@
 const fs = require('fs');
 const path = require('path');
 
+// Default for {{open_case_status}}. The Confluence plan (test 17) says "something like Waiting on Customer".
+// The org's Case Status picklist is not in this repo, so this value is UNVERIFIED: set
+// environments.<ENV>.openCaseStatus in env-config.json to a real open Status of the target org.
+const DEFAULT_OPEN_CASE_STATUS = 'Waiting on Customer';
+
 /**
  * Load and parse a JSON file from disk.
  * @param {string} filePath - Absolute or relative path to the JSON file
@@ -87,6 +92,22 @@ function validateEnvConfig(config, envName) {
   // Validate spamFilterTerms
   if (!Array.isArray(env.spamFilterTerms)) {
     errors.push(`environments.${envName}.spamFilterTerms is required and must be an array`);
+  }
+
+  // Validate optional senderEmailAlt (second sender address for tests 23A-23C)
+  if (env.senderEmailAlt !== undefined && env.senderEmailAlt !== null) {
+    if (typeof env.senderEmailAlt !== 'string' || env.senderEmailAlt.trim() === '') {
+      errors.push(`environments.${envName}.senderEmailAlt must be a non-empty string or null`);
+    } else if (env.senderEmailAlt.length > 256) {
+      errors.push(`environments.${envName}.senderEmailAlt must be 256 characters or fewer`);
+    }
+  }
+
+  // Validate optional openCaseStatus (open Case Status used by test 08)
+  if (env.openCaseStatus !== undefined && env.openCaseStatus !== null) {
+    if (typeof env.openCaseStatus !== 'string' || env.openCaseStatus.trim() === '') {
+      errors.push(`environments.${envName}.openCaseStatus must be a non-empty string or null`);
+    }
   }
 
   // Validate timing section
@@ -222,6 +243,11 @@ function resolveConfig(config, credentials, envName) {
     },
     categories: config.categories || {},
     senderEmail: credentials.senderEmail || null,
+    // {{smtp_sender_email}} and {{sender_email}} both resolve to senderEmail.
+    // {{smtp_sender_email_alt}} resolves to senderEmailAlt; null means tests 23A-23C report SKIPPED.
+    senderEmailAlt: env.senderEmailAlt || null,
+    // {{open_case_status}}: an open Case Status that is neither New nor Re-Opened (test 08).
+    openCaseStatus: env.openCaseStatus || DEFAULT_OPEN_CASE_STATUS,
     smtp: {
       standard: credentials.standardSmtp || null,
       manipulated: credentials.manipulatedSmtp || null,
@@ -317,6 +343,7 @@ module.exports = {
   validateCredentials,
   resolveConfig,
   parseArgs,
+  DEFAULT_OPEN_CASE_STATUS,
 };
 
 // Run as CLI if invoked directly

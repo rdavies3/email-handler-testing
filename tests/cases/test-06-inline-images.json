@@ -1,9 +1,10 @@
 {
   "id": "06",
-  "name": "Inline images stored as files on the EmailMessage",
+  "confluence": ["7"],
+  "name": "Inline images stored as files on the EmailMessage and the Case",
   "category": "basic-creation",
-  "description": "Verifies that inline images are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink. The handler also rewrites the cid: reference in the EmailMessage HtmlBody to a /sfc/servlet.shepherd/version/download/ URL for the stored file.",
-  "plainSummary": "Sends an email with an embedded image and checks the image is saved on the inbound email message.",
+  "description": "Verifies that inline images are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink. The handler also links the file to the Case itself (Visibility AllUsers, so it shows in My ASU) and rewrites the cid: reference in the EmailMessage HtmlBody to the rendition URL /sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId> (PR 9472; the old /version/download/ form only downloaded the file, it did not display inline).",
+  "plainSummary": "Sends an email with an embedded image and checks the image is saved on the inbound email message and on the Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-06-{{timestamp}}",
@@ -68,7 +69,23 @@
           {
             "field": "HtmlBody",
             "operator": "contains",
-            "value": "/sfc/servlet.shepherd/version/download/"
+            "value": "/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId="
+          }
+        ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          },
+          {
+            "field": "ContentDocument.Title",
+            "operator": "contains",
+            "value": ".png"
           }
         ]
       }

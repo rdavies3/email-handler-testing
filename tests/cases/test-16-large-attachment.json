@@ -1,5 +1,6 @@
 {
   "id": "16",
+  "confluence": ["12"],
   "name": "Large attachment stored as file on the EmailMessage",
   "category": "attachments",
   "description": "Verifies that an email with a large attachment (~5.5MB) creates a Case and stores the attachment as a Lightning file (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink with the correct file size",
@@ -46,6 +47,14 @@
         "assertions": [
           { "field": "ContentDocument.Title", "operator": "equals", "value": "test-large.pdf" },
           { "field": "ContentDocument.ContentSize", "operator": "equals", "value": 5767168 }
+        ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 1 },
+          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-large.pdf" }
         ]
       }
     ]

@@ -1,0 +1,59 @@
+{
+  "id": "39",
+  "confluence": ["27"],
+  "name": "Identical short body ending in CRLF newlines, sent twice, creates only one Case",
+  "category": "duplicates",
+  "description": "Confluence plan test 9A (two identical emails from the same address give ONE Case) with a body that ends in newlines, the case Dawn's QA suggested (her QA test 27). Sends the same email twice from the same sender, 30 seconds apart: subject Test-39-Duplicate-{{timestamp}}, plain text body of 300 generated characters followed by CRLF CRLF. The body is far below the 31,500-character cut (handler lines 284 and 288), so the trailing newlines CAN reach the stored Description. The handler suppresses the second email only when the sender Contact's most recent Case has a Description equal to the NEW Description trimmed (recentCase.Description.equals(theCase.Description.trim()), line 382), the same OwnerId as the new Case before assignment rules run, no attachments, and a matching Inbound_Email_Checksum__c (lines 364 to 405 of CaseInboundEmailHandler.qa.cls). If Salesforce keeps the trailing newlines in the stored Description of the first Case, the trimmed Description of the second email no longer equals it and a second Case is created. THIS TEST MAY FAIL against the current handler, and a failing result is the finding, not a framework bug. Whether Salesforce keeps trailing newlines in plainTextBody is not provable from the repo, so check Case.Description of the first Case when it fails. Precondition: only one Contact may carry the sender address (test 28 leaves two Contacts on the same {{sender_email}}; remove them first). Test 40 is the long-body variant. The emails array path sends text and HTML bodies only; this test sends text only.",
+  "plainSummary": "Sends the same short email twice from one sender, each ending in blank lines, and checks only one Case is created. A failure here means the duplicate check is fooled by trailing newlines.",
+  "emails": [
+    {
+      "to": "{{primary_email}}",
+      "subject": "Test-39-Duplicate-{{timestamp}}",
+      "textBody": "{{body_generator:chars=300}}\r\n\r\n",
+      "attachments": [],
+      "inlineImages": [],
+      "fromNameOverride": null
+    },
+    {
+      "to": "{{primary_email}}",
+      "subject": "Test-39-Duplicate-{{timestamp}}",
+      "textBody": "{{body_generator:chars=300}}\r\n\r\n",
+      "attachments": [],
+      "inlineImages": [],
+      "fromNameOverride": null
+    }
+  ],
+  "sendMethod": "eml",
+  "sendDelay": 30,
+  "preconditions": [
+    {
+      "type": "ensure-contact",
+      "outputs": [
+        "contactId"
+      ],
+      "fields": {
+        "FirstName": "DuplicateShortBody",
+        "LastName": "SingleContact39",
+        "Email": "{{sender_email}}"
+      }
+    }
+  ],
+  "verification": {
+    "type": "count-based",
+    "description": "After both emails are processed, exactly one Case has the shared subject.",
+    "queries": [
+      {
+        "object": "Case",
+        "function": "count_cases_by_subject",
+        "filter": "Subject = 'Test-39-Duplicate-{{timestamp}}' AND CreatedDate >= {{startTime}}",
+        "assertions": [
+          {
+            "field": "cnt",
+            "operator": "equals",
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+}

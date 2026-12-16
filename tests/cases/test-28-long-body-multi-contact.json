@@ -1,9 +1,10 @@
 {
   "id": "28",
+  "confluence": ["24B", "23"],
   "name": "Long body (34k chars) with multiple matching Contacts",
   "category": "long-body",
-  "description": "Verifies that a 34,000-character email body sent from an address matching multiple Contacts creates a Case and verifies which ContactId is associated. The EmailMessage stores the full body content.",
-  "plainSummary": "Sends the same very long body when several Contacts share the email address and checks the Case is still created and cut off at 32,000 characters.",
+  "description": "Verifies that a 34,000-character email body sent from an address matching multiple Contacts creates a Case and verifies which ContactId is associated. The Case Description is the first 31,500 characters of the body with the 62-character note 'Note: there is more than one Contact with this email address. ' in front, so 31,562 characters in total. The EmailMessage stores the full body content.",
+  "plainSummary": "Sends the same very long body when several Contacts share the email address and checks the Case is still created and cut off at 31,500 characters (plus a 62-character duplicate-Contact note).",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-28-{{timestamp}}",
@@ -40,12 +41,14 @@
         "filter": "Subject = 'Test-28-{{timestamp}}'",
         "assertions": [
           { "field": "Subject", "operator": "equals", "value": "Test-28-{{timestamp}}" },
-          { "field": "ContactId", "operator": "not_null" }
+          { "field": "ContactId", "operator": "not_null" },
+          { "field": "Description", "operator": "starts_with", "value": "Note: there is more than one Contact with this email address. " },
+          { "field": "Description", "operator": "char_length_equals", "value": 31562 }
         ]
       },
       {
         "object": "EmailMessage",
-        "filter": "ParentId = '{{caseId}}'",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
         "assertions": [
           { "field": "ParentId", "operator": "not_null" },
           { "field": "TextBody", "operator": "char_length_equals", "value": 34000 }

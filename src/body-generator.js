@@ -84,10 +84,19 @@ function generateLongBody(charCount) {
     sentenceIndex++;
   }
 
-  const output = result.join('');
+  let output = result.join('');
 
   // Ensure exact length (trim if join produced extra, though shouldn't happen)
-  return output.substring(0, charCount);
+  output = output.substring(0, charCount);
+
+  // Never end on a space. A QA run of tests 27/28 saw the inbound TextBody arrive
+  // one character short (33999 of 34000), consistent with trailing whitespace being
+  // trimmed in transit or by the handler. Ending on a visible character keeps the
+  // exact-length assertions meaningful. The length is unchanged.
+  if (output.length > 0 && output.endsWith(' ')) {
+    output = output.substring(0, output.length - 1) + '.';
+  }
+  return output;
 }
 
 /**
@@ -105,6 +114,48 @@ function generateSizedBody(sizeBytes) {
   // For plain ASCII text, 1 char = 1 byte, so generate sizeBytes characters
   // The ±10% tolerance is inherent in the requirement, but we aim for exact
   return generateLongBody(sizeBytes);
+}
+
+const HTML_PREFIX = '<html><body><p>';
+const HTML_SUFFIX = '</p><p>END-OF-HTML-BODY</p></body></html>';
+
+/**
+ * Generate an HTML email body of exactly the specified character count.
+ * The document is `<html><body><p>` + filler text + `</p><p>END-OF-HTML-BODY</p></body></html>`.
+ * It contains no line breaks, so line-ending conversion in transit cannot change its length,
+ * and the END-OF-HTML-BODY marker lets a test prove the tail was not truncated.
+ *
+ * @param {number} charCount - Exact number of characters (at least the length of the fixed wrapper)
+ * @returns {string} HTML of exactly charCount characters
+ */
+function generateHtmlBody(charCount) {
+  if (typeof charCount !== 'number' || !Number.isFinite(charCount) || charCount < 0) {
+    throw new Error('charCount must be a non-negative finite number');
+  }
+  const fixed = HTML_PREFIX.length + HTML_SUFFIX.length;
+  if (charCount < fixed) {
+    throw new Error(`charCount must be at least ${fixed} for an HTML body`);
+  }
+  return HTML_PREFIX + generateLongBody(charCount - fixed) + HTML_SUFFIX;
+}
+
+/**
+ * Replace {{body_generator:...}} placeholders inside a string.
+ * Supported forms: chars=N (plain text, exactly N characters), size=N (plain text, N bytes),
+ * html=N (HTML document of exactly N characters). Text around a placeholder is kept,
+ * so "{{body_generator:chars=34000}}\n\n" is the generated body followed by two newlines.
+ *
+ * @param {*} value - Any value; non-strings are returned unchanged
+ * @returns {*} The string with placeholders replaced
+ */
+function resolveBodyTemplates(value) {
+  if (typeof value !== 'string') return value;
+  return value.replace(/\{\{body_generator:(chars|size|html)=(\d+)\}\}/g, (match, kind, n) => {
+    const count = parseInt(n, 10);
+    if (kind === 'html') return generateHtmlBody(count);
+    if (kind === 'size') return generateSizedBody(count);
+    return generateLongBody(count);
+  });
 }
 
 /**
@@ -172,6 +223,8 @@ function main() {
 module.exports = {
   generateLongBody,
   generateSizedBody,
+  generateHtmlBody,
+  resolveBodyTemplates,
   parseArgs,
 };
 

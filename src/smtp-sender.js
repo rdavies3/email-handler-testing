@@ -4,14 +4,22 @@ const nodemailer = require('nodemailer');
 const fs = require('fs');
 const path = require('path');
 const { loadJsonFile } = require('./config-loader');
+const { resolveBodyTemplates } = require('./body-generator');
+const { generateAll } = require('./attachment-generator');
+
+// Project root, so fixture paths in test cases work from any working directory
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+const FIXTURE_DIR_PREFIX = 'generated-emails/attachments/';
 
 /**
  * Parse CLI arguments for smtp-sender.
  * @param {string[]} args - Process argv (from index 2)
- * @returns {{ testCase: string|null, envConfig: string|null, credentials: string|null, mode: string, env: string|null }}
+ * @returns {{ testCase: string|null, envConfig: string|null, credentials: string|null, mode: string, env: string|null, timestamp: string|null }}
+ * `--timestamp` (alias `--run-id`) fixes the value of {{timestamp}} so the runner can use the same
+ * value in the precondition Case subject, the email subject and the verification queries.
  */
 function parseArgs(args) {
-  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null };
+  const result = { testCase: null, envConfig: null, credentials: null, mode: 'standard', env: null, timestamp: null, modeExplicit: false };
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
       case '--test-case':
@@ -25,13 +33,30 @@ function parseArgs(args) {
         break;
       case '--mode':
         result.mode = args[++i] || 'standard';
+        result.modeExplicit = true;
         break;
       case '--env':
         result.env = args[++i] || null;
         break;
+      case '--timestamp':
+      case '--run-id':
+        result.timestamp = args[++i] || null;
+        break;
     }
   }
   return result;
+}
+
+/**
+ * Choose the SMTP mode. An explicit --mode wins; otherwise the test case decides:
+ * sendMethod "smtp-manipulated" uses the manipulatedSmtp block, everything else uses standardSmtp.
+ * @param {{ mode?: string, modeExplicit?: boolean }} args - Parsed CLI arguments
+ * @param {object|null} testCase - Parsed test case
+ * @returns {'standard'|'manipulated'}
+ */
+function resolveMode(args, testCase) {
+  if (args && args.modeExplicit) return args.mode === 'manipulated' ? 'manipulated' : 'standard';
+  return testCase && testCase.sendMethod === 'smtp-manipulated' ? 'manipulated' : 'standard';
 }
 
 /**
@@ -161,14 +186,17 @@ function resolveRecipientAddress(envConfig, envName) {
 
 /**
  * Resolve a template email address variable against the env config.
- * Supports: {{org_wide_email}}, {{secondary_email}}, {{tertiary_email}}, {{primary_email}}
- * If the value is not a template, returns it unchanged.
+ * Supports: {{org_wide_email}}, {{secondary_email}}, {{tertiary_email}}, {{primary_email}},
+ * {{smtp_sender_email}} and {{sender_email}} (both the credentials senderEmail, passed as
+ * senderEmail), and {{smtp_sender_email_alt}} (environments.<ENV>.senderEmailAlt).
+ * If the value is not a template, returns it unchanged. An unresolvable template is returned as is.
  * @param {string} address - The address (possibly a template variable)
  * @param {object} envConfig - Parsed env-config object
  * @param {string|null} envName - Target environment name
+ * @param {string|null} [senderEmail] - The senderEmail from credentials
  * @returns {string} The resolved email address
  */
-function resolveTemplateAddress(address, envConfig, envName) {
+function resolveTemplateAddress(address, envConfig, envName, senderEmail) {
   if (!address || !address.startsWith('{{')) return address;
 
   const env = (envConfig && envConfig.environments && envName)
@@ -184,9 +212,51 @@ function resolveTemplateAddress(address, envConfig, envName) {
       return (env && env.emailAddresses && env.emailAddresses.secondary) || address;
     case '{{tertiary_email}}':
       return (env && env.emailAddresses && env.emailAddresses.tertiary) || address;
+    case '{{smtp_sender_email}}':
+    case '{{sender_email}}':
+      return senderEmail || address;
+    case '{{smtp_sender_email_alt}}':
+      return (env && env.senderEmailAlt) || address;
     default:
       return address;
   }
+}
+
+/**
+ * List the template variables a test case needs that this environment does not define.
+ * Today only {{smtp_sender_email_alt}} can be missing (environments.<ENV>.senderEmailAlt).
+ * @param {object} testCase - Parsed test case
+ * @param {object} envConfig - Parsed env-config object
+ * @param {string|null} envName - Target environment name
+ * @returns {string[]} Names of missing variables (empty when the test can run)
+ */
+function findMissingVariables(testCase, envConfig, envName) {
+  const missing = [];
+  const env = (envConfig && envConfig.environments && envName)
+    ? envConfig.environments[envName]
+    : null;
+  const text = JSON.stringify(testCase || {});
+  if (text.includes('{{smtp_sender_email_alt}}') && !(env && env.senderEmailAlt)) {
+    missing.push('smtp_sender_email_alt');
+  }
+  return missing;
+}
+
+/**
+ * Resolve a test case's "to" value into a real routing address.
+ * Empty -> the environment's primary address. {{primary_email}} -> primary (legacy path),
+ * any other {{...}} template ({{secondary_email}}, {{tertiary_email}}, ...) -> resolveTemplateAddress.
+ * A literal address is returned unchanged.
+ * @param {string|undefined} to - emailProperties.to from the test case
+ * @param {object} envConfig - Parsed env-config object
+ * @param {string|null} envName - Target environment name
+ * @param {string|null} [senderEmail] - The senderEmail from credentials
+ * @returns {string} The resolved recipient
+ */
+function resolveTestRecipient(to, envConfig, envName, senderEmail) {
+  if (!to || to.includes('{{primary_email}}')) return resolveRecipientAddress(envConfig, envName);
+  if (to.startsWith('{{')) return resolveTemplateAddress(to, envConfig, envName, senderEmail);
+  return to;
 }
 
 /**
@@ -235,12 +305,74 @@ function createTransport(smtpConfig) {
     transportOptions.requireTLS = true;
   }
 
-  // Allow self-signed certs for test servers
+  // Certificates are verified by default, because the app password crosses this connection.
+  // A test server with a self-signed certificate must opt in with "allowSelfSignedCertificate": true
+  // in its credentials block (standardSmtp or manipulatedSmtp).
   transportOptions.tls = {
-    rejectUnauthorized: false,
+    rejectUnauthorized: smtpConfig.allowSelfSignedCertificate !== true,
   };
 
   return nodemailer.createTransport(transportOptions);
+}
+
+/**
+ * Validate a user-supplied {{timestamp}} value (digits only, so subjects and SOQL stay safe).
+ * @param {string|null|undefined} value
+ * @returns {string|null} The value, or null when none was given
+ * @throws {Error} When the value is not 1 to 20 digits
+ */
+function validateTimestamp(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (!/^\d{1,20}$/.test(String(value))) {
+    throw new Error(`--timestamp must be digits only (for example Date.now()), got "${value}"`);
+  }
+  return String(value);
+}
+
+/**
+ * Resolve a fixture path from a test case against the project root, so it works from any cwd.
+ * @param {string} p - Path from the test case
+ * @returns {string} Absolute path
+ */
+function resolveFixturePath(p) {
+  return path.isAbsolute(p) ? p : path.resolve(PROJECT_ROOT, p);
+}
+
+/**
+ * List the attachment and inline image files a test case needs (paths as written in the test case).
+ * @param {object} testCase - Parsed test case
+ * @returns {string[]} Unique paths
+ */
+function collectFixturePaths(testCase) {
+  const lists = [];
+  const sources = Array.isArray(testCase.emails) && testCase.emails.length > 0 ? testCase.emails : [testCase.emailProperties || {}];
+  for (const e of sources) {
+    lists.push(...(Array.isArray(e.attachments) ? e.attachments : []));
+    lists.push(...(Array.isArray(e.inlineImages) ? e.inlineImages : []));
+  }
+  return [...new Set(lists.map((a) => a && a.path).filter(Boolean))];
+}
+
+/**
+ * Make sure every file a test case attaches exists. Missing files under generated-emails/attachments/
+ * are generated on demand (the exact sizes the tests assert); anything else missing is an error.
+ * @param {object} testCase - Parsed test case
+ * @param {{ exists?: Function, generate?: Function, outputDir?: string }} [deps] - Injectable for tests
+ * @returns {{ generated: boolean, missing: string[] }} missing is empty when all files exist afterwards
+ */
+function ensureFixtures(testCase, deps) {
+  const exists = (deps && deps.exists) || fs.existsSync;
+  const generate = (deps && deps.generate) || generateAll;
+  const outputDir = (deps && deps.outputDir) || path.join(PROJECT_ROOT, FIXTURE_DIR_PREFIX);
+  const paths = collectFixturePaths(testCase);
+  let missing = paths.filter((p) => !exists(resolveFixturePath(p)));
+  let generated = false;
+  if (missing.some((p) => p.replace(/\\/g, '/').startsWith(FIXTURE_DIR_PREFIX))) {
+    generate(outputDir);
+    generated = true;
+    missing = paths.filter((p) => !exists(resolveFixturePath(p)));
+  }
+  return { generated, missing };
 }
 
 /**
@@ -252,7 +384,7 @@ function buildInlineAttachments(inlineImages) {
   if (!Array.isArray(inlineImages)) return [];
   return inlineImages.map((img) => {
     const att = { filename: img.filename || (img.path ? path.basename(img.path) : 'image'), cid: img.contentId };
-    if (img.path) att.path = img.path;
+    if (img.path) att.path = resolveFixturePath(img.path);
     else att.content = img.content || '';
     if (img.contentType) att.contentType = img.contentType;
     att.contentDisposition = 'inline';
@@ -268,33 +400,50 @@ function buildInlineAttachments(inlineImages) {
  * @param {object} options.envConfig - Parsed env-config object
  * @param {string|null} [options.senderEmail] - Explicit sender email from credentials
  * @param {string|null} [options.envName] - Target environment name for recipient resolution
+ * @param {string|null} [options.timestamp] - Fixed value for {{timestamp}} (default: Date.now())
  * @returns {Promise<{ success: boolean, messageId?: string, error?: string, message?: string }>}
  */
-async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName }) {
+async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName, timestamp }) {
   const senderAddress = resolveSenderAddress(envConfig, senderEmail || null);
   // Envelope sender must be the SMTP auth user (what the server allows)
   const envelopeSender = smtpConfig.auth.username || senderAddress;
 
+  // A test that needs a variable this environment does not define is SKIPPED, never sent
+  const missingVariables = findMissingVariables(testCase, envConfig, envName || null);
+  if (missingVariables.length > 0) {
+    return {
+      success: false,
+      skipped: true,
+      status: 'SKIPPED',
+      reason: `Required variable(s) not configured: ${missingVariables.join(', ')}. ` +
+        'Set environments.<ENV>.senderEmailAlt in env-config.json (a second sender address) to run this test.',
+      missingVariables,
+    };
+  }
+
+  // Generate any missing attachment fixtures; a still-missing file is an error, never a silent skip
+  const fixtures = ensureFixtures(testCase);
+  if (fixtures.missing.length > 0) {
+    throw new Error(`Attachment file(s) not found: ${fixtures.missing.join(', ')}`);
+  }
+  const fixedTimestamp = validateTimestamp(timestamp);
+
   // Handle multi-email test cases (e.g., duplicate detection tests)
   if (Array.isArray(testCase.emails) && testCase.emails.length > 0) {
-    return sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName });
+    return sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName, fixedTimestamp });
   }
 
   const emailProps = testCase.emailProperties || {};
 
   // Resolve recipient — use test case 'to' or fall back to env-config
-  let recipient = emailProps.to || resolveRecipientAddress(envConfig, envName || null);
-  // Replace template variables if present
-  if (recipient.includes('{{primary_email}}')) {
-    recipient = resolveRecipientAddress(envConfig, envName || null);
-  }
+  const recipient = resolveTestRecipient(emailProps.to, envConfig, envName || null, senderAddress);
 
   // Build the From header based on fromNameOverride or explicit from address
   const fromNameOverride = emailProps.fromNameOverride;
   let fromAddress = senderAddress;
   // If emailProperties.from is specified, resolve it and override the sender
   if (emailProps.from) {
-    fromAddress = resolveTemplateAddress(emailProps.from, envConfig, envName);
+    fromAddress = resolveTemplateAddress(emailProps.from, envConfig, envName, senderAddress);
   }
   const fromHeader = buildFromHeader(fromNameOverride, fromAddress);
 
@@ -302,7 +451,7 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
   let subject = emailProps.subject || '';
   let generatedTimestamp = null;
   if (subject.includes('{{timestamp}}')) {
-    generatedTimestamp = Date.now().toString();
+    generatedTimestamp = fixedTimestamp || Date.now().toString();
     subject = subject.replace(/\{\{timestamp\}\}/g, generatedTimestamp);
   }
 
@@ -317,21 +466,21 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
     },
   };
 
-  // Add text body
+  // Add text body ({{body_generator:...}} placeholders are expanded)
   if (emailProps.textBody !== undefined) {
-    mailOptions.text = emailProps.textBody;
+    mailOptions.text = resolveBodyTemplates(emailProps.textBody);
   }
 
-  // Add HTML body
+  // Add HTML body ({{body_generator:...}} placeholders are expanded)
   if (emailProps.htmlBody !== undefined) {
-    mailOptions.html = emailProps.htmlBody;
+    mailOptions.html = resolveBodyTemplates(emailProps.htmlBody);
   }
 
   // Add attachments if present
   if (Array.isArray(emailProps.attachments) && emailProps.attachments.length > 0) {
     mailOptions.attachments = emailProps.attachments.map((att) => {
       if (att.path) {
-        return { filename: att.filename || path.basename(att.path), path: att.path };
+        return { filename: att.filename || path.basename(att.path), path: resolveFixturePath(att.path) };
       }
       return { filename: att.filename || 'attachment', content: att.content || '' };
     });
@@ -361,29 +510,26 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
  * Send multiple emails for test cases that use the 'emails' array pattern.
  * Supports per-email fromAddress overrides and sendDelay between emails.
  */
-async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName }) {
+async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddress, envelopeSender, envName, fixedTimestamp }) {
   const emails = testCase.emails;
   const sendDelay = (testCase.sendDelay || 10) * 1000; // default 10s
   const transport = createTransport(smtpConfig);
   const results = [];
 
   // Generate a single timestamp for the batch (used in all subjects)
-  const generatedTimestamp = Date.now().toString();
+  const generatedTimestamp = fixedTimestamp || Date.now().toString();
 
   try {
     for (let i = 0; i < emails.length; i++) {
       const emailProps = emails[i];
 
       // Resolve recipient
-      let recipient = emailProps.to || resolveRecipientAddress(envConfig, envName || null);
-      if (recipient.includes('{{primary_email}}')) {
-        recipient = resolveRecipientAddress(envConfig, envName || null);
-      }
+      const recipient = resolveTestRecipient(emailProps.to, envConfig, envName || null, senderAddress);
 
       // Resolve From address (supports per-email fromAddress override)
       let fromAddress = senderAddress;
       if (emailProps.fromAddress) {
-        fromAddress = resolveTemplateAddress(emailProps.fromAddress, envConfig, envName);
+        fromAddress = resolveTemplateAddress(emailProps.fromAddress, envConfig, envName, senderAddress);
       }
 
       const fromHeader = buildFromHeader(emailProps.fromNameOverride, fromAddress);
@@ -401,8 +547,8 @@ async function sendMultipleEmails({ smtpConfig, testCase, envConfig, senderAddre
         envelope: { from: envelopeSender, to: recipient },
       };
 
-      if (emailProps.textBody !== undefined) mailOptions.text = emailProps.textBody;
-      if (emailProps.htmlBody !== undefined) mailOptions.html = emailProps.htmlBody;
+      if (emailProps.textBody !== undefined) mailOptions.text = resolveBodyTemplates(emailProps.textBody);
+      if (emailProps.htmlBody !== undefined) mailOptions.html = resolveBodyTemplates(emailProps.htmlBody);
 
       const info = await transport.sendMail(mailOptions);
       results.push({ messageId: info.messageId, subject: subject, from: fromAddress });
@@ -475,7 +621,14 @@ async function main() {
 
   const credentialsPath = args.credentials || 'credentials.json';
   const envConfigPath = args.envConfig || 'env-config.json';
-  const mode = args.mode || 'standard';
+  // Load test case (it decides the SMTP mode unless --mode is given)
+  const tcResult = loadTestCase(args.testCase);
+  if (tcResult.error) {
+    const errorOutput = { success: false, error: 'send_failure', message: tcResult.error };
+    process.stdout.write(JSON.stringify(errorOutput) + '\n');
+    process.exit(3);
+  }
+  const mode = resolveMode(args, tcResult.testCase);
 
   // Load credentials
   const credResult = loadCredentials(credentialsPath, mode);
@@ -483,14 +636,6 @@ async function main() {
     const errorOutput = { success: false, error: 'auth_failure', message: credResult.error };
     process.stdout.write(JSON.stringify(errorOutput) + '\n');
     process.exit(2);
-  }
-
-  // Load test case
-  const tcResult = loadTestCase(args.testCase);
-  if (tcResult.error) {
-    const errorOutput = { success: false, error: 'send_failure', message: tcResult.error };
-    process.stdout.write(JSON.stringify(errorOutput) + '\n');
-    process.exit(3);
   }
 
   // Load env-config
@@ -509,12 +654,18 @@ async function main() {
       envConfig: envResult.config,
       senderEmail: credResult.senderEmail,
       envName: args.env,
+      timestamp: args.timestamp,
     });
     process.stdout.write(JSON.stringify(result) + '\n');
-    process.exit(0);
+    // Exit 4 = SKIPPED (a required variable is not configured); nothing was sent
+    process.exit(result.skipped ? 4 : 0);
   } catch (err) {
     const { errorType, exitCode } = classifyError(err);
-    const errorOutput = { success: false, error: errorType, message: err.message };
+    let message = err.message;
+    if (/self[- ]signed|certificate|CERT_/i.test(message)) {
+      message += ' (the server certificate was not trusted; if this is your own test server with a self-signed certificate, set "allowSelfSignedCertificate": true in its credentials block)';
+    }
+    const errorOutput = { success: false, error: errorType, message };
     process.stdout.write(JSON.stringify(errorOutput) + '\n');
     process.exit(exitCode);
   }
@@ -523,13 +674,21 @@ async function main() {
 // Export functions for use as a module
 module.exports = {
   parseArgs,
+  resolveMode,
   loadCredentials,
   loadTestCase,
   loadEnvConfig,
   resolveSenderAddress,
   resolveRecipientAddress,
+  resolveTemplateAddress,
+  resolveTestRecipient,
+  findMissingVariables,
   buildFromHeader,
   createTransport,
+  validateTimestamp,
+  resolveFixturePath,
+  collectFixturePaths,
+  ensureFixtures,
   buildInlineAttachments,
   sendEmail,
   classifyError,

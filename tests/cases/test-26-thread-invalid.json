@@ -1,5 +1,6 @@
 {
   "id": "26",
+  "confluence": ["21"],
   "name": "Invalid thread ID creates new Case",
   "category": "threading",
   "description": "Verifies that when an email contains a syntactically valid but non-existent Case_Thread_ID, a new Case is created",

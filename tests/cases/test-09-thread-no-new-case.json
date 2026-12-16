@@ -1,12 +1,13 @@
 {
   "id": "09",
+  "confluence": ["20A"],
   "name": "Reply threads to existing Case without creating new Case",
   "category": "lifecycle",
   "description": "Verifies that a reply email with a valid Case_Thread_ID is threaded to the existing Case and no new Case is created",
   "plainSummary": "Replies to an existing Case and checks the reply attaches to it without creating a new Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
-    "subject": "Re: Test-09-{{timestamp}} ref:{{thread_id}}",
+    "subject": "Re: Test-09-{{timestamp}} {{thread_id}}",
     "textBody": "This reply should thread to the existing case, not create a new one.",
     "htmlBody": "<p>This reply should thread to the existing case, not create a new one.</p>",
     "attachments": [],
@@ -17,6 +18,7 @@
   "preconditions": [
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-09-{{timestamp}}",
         "Status": "New",
@@ -29,7 +31,7 @@
     "queries": [
       {
         "object": "Case",
-        "filter": "Subject LIKE 'Test-09-{{timestamp}}%'",
+        "filter": "Subject LIKE '%Test-09-{{timestamp}}%'",
         "assertions": [
           { "field": "COUNT", "operator": "equals", "value": 1 }
         ]

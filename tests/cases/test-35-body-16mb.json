@@ -1,9 +1,10 @@
 {
   "id": "35",
-  "name": "Email body ~16MB observes behavior at size boundary",
+  "confluence": ["29f"],
+  "name": "Email body ~16MB creates Case and EmailMessage",
   "category": "body-size",
-  "description": "Verifies behavior when an email with a body of approximately 16MB (16,777,216 bytes) is sent. Records whether a Case is created or the email is rejected, and reports the observed outcome. This test may succeed or fail depending on Salesforce limits.",
-  "plainSummary": "Sends an email with a body of about 16 MB to see how the handler behaves near its size limit.",
+  "description": "Verifies that an email with a body of approximately 16 MiB (16,777,216 bytes) creates a Case and an inbound EmailMessage, as the Confluence plan requires for sizes up to 16 MB. The Case Description holds the first 31,500 characters (CaseInboundEmailHandler.qa.cls line 284). The Confluence plan (test 29) says 16 MB total and under should pass and over 16 MB fails; this body is exactly 16 MiB before MIME overhead, so it is the boundary case and may fail on the 16 MiB total, in which case the failure is the finding. If the mail provider refuses to send a message this large the sender reports an ERROR, not a pass. Before this change the test only recorded what it saw and could never fail.",
+  "plainSummary": "Sends an email with a body of about 16 MB and checks a Case and an email message are created.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-35-{{timestamp}}",
@@ -16,21 +17,44 @@
   "sendMethod": "eml",
   "preconditions": [],
   "verification": {
-    "type": "observe-outcome",
-    "description": "Record whether a Case is created or the email is rejected at the 16MB body size. Report observed outcome.",
+    "type": "case-created",
     "queries": [
       {
         "object": "Case",
         "filter": "Subject = 'Test-35-{{timestamp}}'",
         "assertions": [
-          { "field": "Id", "operator": "report_observed", "value": "Case created or not at 16MB body size" }
+          {
+            "field": "Subject",
+            "operator": "equals",
+            "value": "Test-35-{{timestamp}}"
+          },
+          {
+            "field": "Description",
+            "operator": "char_length_gte",
+            "value": 31500
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
         ]
       },
       {
         "object": "LostEmail__c",
         "filter": "Subject__c = 'Test-35-{{timestamp}}'",
         "assertions": [
-          { "field": "Id", "operator": "report_observed", "value": "LostEmail record presence at 16MB body size" }
+          {
+            "field": "Id",
+            "operator": "report_observed",
+            "value": "LostEmail record presence at 16MB body size (informational; the Case assertions above decide PASS or FAIL)"
+          }
         ]
       }
     ],

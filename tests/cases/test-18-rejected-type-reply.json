@@ -1,5 +1,6 @@
 {
   "id": "18",
+  "confluence": ["14"],
   "name": "Rejected attachment type on reply sends rejection email",
   "category": "attachments",
   "description": "Verifies that when a reply to an existing Case includes an attachment with a file type not in the accepted types list, a rejection email is sent to the sender and no file (ContentDocumentLink) is created",
@@ -24,6 +25,7 @@
   "preconditions": [
     {
       "type": "ensure-contact",
+      "outputs": ["contactId"],
       "fields": {
         "FirstName": "Test",
         "LastName": "Reply18",
@@ -32,6 +34,7 @@
     },
     {
       "type": "create-case",
+      "outputs": ["caseId", "thread_id"],
       "fields": {
         "Subject": "Test-18-{{timestamp}}",
         "Status": "New",
@@ -54,6 +57,17 @@
           {
             "field": "Id",
             "operator": "not_null"
+          }
+        ]
+      },
+      {
+        "object": "Case",
+        "filter": "Subject LIKE '%Test-18-{{timestamp}}%'",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
           }
         ]
       },
@@ -87,6 +101,17 @@
             "field": "Cause__c",
             "operator": "contains",
             "value": "Attachment is invalid"
+          }
+        ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}'",
+        "assertions": [
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 0
           }
         ]
       }

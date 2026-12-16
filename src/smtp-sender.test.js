@@ -12,6 +12,9 @@ const {
   loadEnvConfig,
   resolveSenderAddress,
   resolveRecipientAddress,
+  resolveTemplateAddress,
+  resolveTestRecipient,
+  findMissingVariables,
   buildFromHeader,
   createTransport,
   buildInlineAttachments,
@@ -339,7 +342,7 @@ describe('smtp-sender', () => {
         { filename: 'a.png', path: 'x/a.png', contentType: 'image/png', contentId: 'img-01' },
       ]);
       expect(result).toEqual([
-        { filename: 'a.png', cid: 'img-01', path: 'x/a.png', contentType: 'image/png', contentDisposition: 'inline' },
+        { filename: 'a.png', cid: 'img-01', path: path.resolve(__dirname, '..', 'x/a.png'), contentType: 'image/png', contentDisposition: 'inline' },
       ]);
     });
 
@@ -463,6 +466,69 @@ describe('smtp-sender', () => {
       expect(output.success).toBe(false);
       expect(output.error).toBe('auth_failure');
       expect(output.message).toContain('File not found');
+    });
+  });
+
+  describe('resolveTestRecipient', () => {
+    const envConfig = {
+      environments: {
+        QA: {
+          emailAddresses: { primary: 'qa-1@example.com', secondary: 'qa-2@example.com', tertiary: 'qa-3@example.com' },
+        },
+      },
+    };
+
+    it('uses the primary address when "to" is empty or {{primary_email}}', () => {
+      expect(resolveTestRecipient(undefined, envConfig, 'QA')).toBe('qa-1@example.com');
+      expect(resolveTestRecipient('{{primary_email}}', envConfig, 'QA')).toBe('qa-1@example.com');
+    });
+
+    it('resolves {{secondary_email}} and {{tertiary_email}}', () => {
+      expect(resolveTestRecipient('{{secondary_email}}', envConfig, 'QA')).toBe('qa-2@example.com');
+      expect(resolveTestRecipient('{{tertiary_email}}', envConfig, 'QA')).toBe('qa-3@example.com');
+    });
+
+    it('returns a literal address unchanged', () => {
+      expect(resolveTestRecipient('someone@example.com', envConfig, 'QA')).toBe('someone@example.com');
+    });
+  });
+
+  describe('sender template variables', () => {
+    const envConfig = {
+      environments: {
+        DEV: { emailAddresses: { primary: 'dev@example.com' }, senderEmailAlt: 'alt-sender@example.com' },
+        QA: { emailAddresses: { primary: 'qa@example.com' }, senderEmailAlt: null },
+      },
+    };
+
+    it('resolves {{smtp_sender_email}} and {{sender_email}} to the credentials senderEmail', () => {
+      expect(resolveTemplateAddress('{{smtp_sender_email}}', envConfig, 'DEV', 'me@example.com')).toBe('me@example.com');
+      expect(resolveTemplateAddress('{{sender_email}}', envConfig, 'DEV', 'me@example.com')).toBe('me@example.com');
+    });
+
+    it('resolves {{smtp_sender_email_alt}} to environments.<ENV>.senderEmailAlt', () => {
+      expect(resolveTemplateAddress('{{smtp_sender_email_alt}}', envConfig, 'DEV', 'me@example.com')).toBe('alt-sender@example.com');
+    });
+
+    it('leaves {{smtp_sender_email_alt}} unresolved when the environment has none', () => {
+      expect(resolveTemplateAddress('{{smtp_sender_email_alt}}', envConfig, 'QA', 'me@example.com')).toBe('{{smtp_sender_email_alt}}');
+    });
+
+    it('reports a test that uses the alt variable as missing when it is not configured', () => {
+      const tc = { emailProperties: { from: '{{smtp_sender_email_alt}}' } };
+      expect(findMissingVariables(tc, envConfig, 'QA')).toEqual(['smtp_sender_email_alt']);
+      expect(findMissingVariables(tc, envConfig, 'DEV')).toEqual([]);
+      expect(findMissingVariables({ emailProperties: {} }, envConfig, 'QA')).toEqual([]);
+    });
+
+    it('sendEmail returns SKIPPED and sends nothing when the alt sender is missing', async () => {
+      const smtpConfig = { host: '127.0.0.1', port: 19999, secure: false, auth: { username: 'u', password: 'p' } };
+      const testCase = { emailProperties: { from: '{{smtp_sender_email_alt}}', subject: 'T-{{timestamp}}', textBody: 'x' } };
+      const result = await sendEmail({ smtpConfig, testCase, envConfig, senderEmail: 'me@example.com', envName: 'QA' });
+      expect(result.success).toBe(false);
+      expect(result.skipped).toBe(true);
+      expect(result.status).toBe('SKIPPED');
+      expect(result.reason).toContain('smtp_sender_email_alt');
     });
   });
 

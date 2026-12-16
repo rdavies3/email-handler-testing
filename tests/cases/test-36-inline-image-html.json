@@ -1,0 +1,65 @@
+{
+  "id": "36",
+  "confluence": ["7"],
+  "name": "Inline image in HTML email is stored as a file and the cid: reference is rewritten",
+  "category": "basic-creation",
+  "description": "Regression test for Dawn's QA test 7 (\"Testing Email with inline images embedded\": images visible in the Case Feed and in the HTML of the EmailMessage record). Sends a multipart HTML email with one tiny inline PNG referenced as <img src=\"cid:test-image-36\">. Verifies the Case and the inbound EmailMessage exist, the EmailMessage HtmlBody no longer contains any cid: reference, the HtmlBody contains the rewritten rendition URL form /sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId= + ContentVersion Id (handler change in PR 9472; the earlier /version/download/ form only downloaded the file and Dawn's image did not display), exactly one ContentDocumentLink ties the image file to the EmailMessage, and exactly one ties it to the Case itself with Visibility AllUsers (PR 9472 links email Files to both). If the handler's URL form changes again, update the contains assertion on HtmlBody. A SOQL check cannot prove the image renders in the Case Feed: it only proves the cid: was replaced by a file URL and the file is attached.",
+  "plainSummary": "Sends an email with an embedded picture and checks the picture is saved on the inbound email message and on the Case, and the email's HTML points at the saved file instead of the original cid reference.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "Test-36-{{timestamp}}",
+    "textBody": "This email has one inline image for test 36.",
+    "htmlBody": "<p>This email has one inline image for test 36:</p><img src=\"cid:test-image-36\" alt=\"Test Image 36\" /><p>End of test 36.</p>",
+    "attachments": [],
+    "inlineImages": [
+      {
+        "filename": "test-inline-1kb.png",
+        "path": "generated-emails/attachments/test-inline-1kb.png",
+        "contentType": "image/png",
+        "contentId": "test-image-36"
+      }
+    ],
+    "fromNameOverride": null
+  },
+  "sendMethod": "eml",
+  "preconditions": [],
+  "verification": {
+    "type": "case-created",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Subject = 'Test-36-{{timestamp}}'",
+        "assertions": [
+          { "field": "Subject", "operator": "equals", "value": "Test-36-{{timestamp}}" },
+          { "field": "Id", "operator": "not_null" }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
+        "assertions": [
+          { "field": "Id", "operator": "not_null" },
+          { "field": "HtmlBody", "operator": "not_contains", "value": "cid:" },
+          { "field": "HtmlBody", "operator": "contains", "value": "/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=" }
+        ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 1 },
+          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-inline-1kb" },
+          { "field": "ContentDocument.ContentSize", "operator": "equals", "value": 1024 }
+        ]
+      },
+      {
+        "object": "ContentDocumentLink",
+        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "assertions": [
+          { "field": "recordCount", "operator": "equals", "value": 1 },
+          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-inline-1kb" }
+        ]
+      }
+    ]
+  }
+}

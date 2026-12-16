@@ -1,5 +1,6 @@
 {
   "id": "25",
+  "confluence": ["20B"],
   "name": "Thread ID in body associates email with existing Case",
   "category": "threading",
   "description": "Verifies that when an email body contains a valid Case_Thread_ID referencing a pre-existing Case, the email is threaded to that Case and no new Case is created",
@@ -7,8 +8,8 @@
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-25-{{timestamp}} Unrelated Subject",
-    "textBody": "This is a reply that should thread to the existing case.\n\nref:_{{thread_id}}:ref",
-    "htmlBody": "<p>This is a reply that should thread to the existing case.</p><p>ref:_{{thread_id}}:ref</p>",
+    "textBody": "This is a reply that should thread to the existing case.\n\n{{thread_id}}",
+    "htmlBody": "<p>This is a reply that should thread to the existing case.</p><p>{{thread_id}}</p>",
     "attachments": [],
     "inlineImages": [],
     "fromNameOverride": null

@@ -7,7 +7,7 @@ This is an automated testing framework for a Salesforce Email-to-Case handler (`
 ## Architecture
 
 - **Shell scripts** (`bin/`, `lib/`): Test orchestration, user prompts, SF CLI invocation, retry logic
-- **Node.js modules** (`src/`): EML file generation, SMTP sending (tests 22/23 only), config validation, attachment generation
+- **Node.js modules** (`src/`): SMTP sending (all tests), EML file generation (legacy), config validation, attachment and body generation
 - **Test definitions** (`tests/cases/`): JSON files defining test inputs and expected Salesforce outcomes
 - **Configuration** (project root): JSON files for environment settings and credentials
 
@@ -65,9 +65,9 @@ The org-wide email address (used for loop-prevention in test 10) is always the s
 
 - Never commit `credentials.json` or `env-config.json` (they contain secrets and environment-specific data)
 - Generated .eml files go in `generated-emails/` (gitignored)
-- Tests 22/23 use a Manipulated SMTP server; all other tests generate .eml files for manual sending
+- Tests whose JSON has `"sendMethod": "smtp-manipulated"` (10, 14, 23A-23C: the From ADDRESS differs from the SMTP account) use the Manipulated SMTP server; every other test (including 22A-22C, which change only the From display name) uses the standard server. `smtp-sender.js` reads `sendMethod` itself; `--mode` is only an override
 - Each test case must have a unique subject line using `{{timestamp}}` for isolation
-- Attachment storage: the current handler (seen in QA) stores attachments as ContentVersion files linked by ContentDocumentLink to the inbound **EmailMessage** (not the Case, not legacy `Attachment` records). Attachment tests 05, 06, 15-20 query `ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')` and assert on `ContentDocument.Title` / `ContentDocument.ContentSize`. Assertion fields may be relationship paths (read them from the nested JSON in `result.records`). The DEV handler last checked still wrote legacy `Attachment` records on the Case, so these tests fail there until the new handler is deployed.
+- Attachment storage: since PR #9472 (My ASU fix) the handler stores attachments as ContentVersion files linked by ContentDocumentLink to BOTH the inbound **EmailMessage** and the **Case** (`Visibility = 'AllUsers'`), never as legacy `Attachment` records; inline images are rewritten to `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId>`. Attachment tests 05, 06, 15-20, 36 query `ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')` and assert on `ContentDocument.Title` / `ContentDocument.ContentSize`, then `ContentDocumentLink WHERE LinkedEntityId = '{{caseId}}'` (with `AND Visibility = 'AllUsers'` where a file is expected; tests 17 and 18 assert 0 rows). Assertion fields may be relationship paths (read them from the nested JSON in `result.records`). A handler without PR #9472 (older QA, DEV) fails the Case-link assertions and test 36's URL assertion, and DEV may still write legacy `Attachment` records on the Case.
 
 ---
 
@@ -266,7 +266,7 @@ Use the template at `credentials.template.json` as a reference. The credentials 
 
 1. **`senderEmail`** (required) — the user's personal email address used as the "From" for standard test sends
 2. **`standardSmtp`** (required) — SMTP config for sending most tests via ASU Gmail (smtp.gmail.com)
-3. **`manipulatedSmtp`** (optional) — SMTP config for tests 22/23 that manipulate the From Name
+3. **`manipulatedSmtp`** (optional) — SMTP config for tests 10, 14 and 23A-23C that send from a different From address
 
 **Credentials Safety:** Never collect passwords, tokens, or SMTP credentials via chat. Create the file with placeholders and open it in the editor for the user to fill in directly.
 
@@ -482,6 +482,16 @@ sf org display --target-org <orgAlias> --json
   ```
   Wait for them to complete the browser login, then re-verify.
 
+### Step 1.5: Org preflight (read-only)
+
+Check that the org has the configuration the tests assume (spam filter terms, logging flags, valid attachment types, reopen threshold, Case Assignment Rules for the aliases, org-wide address, Case Status values):
+
+```zsh
+node src/org-preflight.js --env <ENV_NAME> --config <configPath> --credentials <credentialsPath> --json
+```
+
+It runs SELECT queries only (`node src/org-preflight.js --env <ENV> --dry-run` prints them without connecting). Keep `tests` from the output: every test whose `status` is `SKIPPED` is recorded as SKIPPED with its `reasons` as `failure.details`, and you do NOT run its preconditions or send its email. SKIPPED means the org is not set up for that test; it is neither a pass nor a handler failure, and an admin can fix the org setting and re-run. If the preflight exits 2, the org is not logged in or unreachable: go back to Step 1.4.
+
 ---
 
 ## Phase 2: Test Selection
@@ -494,15 +504,17 @@ Read all test case files from `tests/cases/` and group them by their `category` 
 
 | # | Category | Tests | Description |
 |---|----------|-------|-------------|
-| 1 | basic-creation | 02-06 | Basic email-to-case creation (empty body, subjects, attachments, inline images) |
+| 1 | basic-creation | 02-06, 36 | Basic email-to-case creation (empty body, subjects, attachments, inline images) |
 | 2 | lifecycle | 07-08 | Case lifecycle (reopen closed case, customer replied status) |
 | 3 | threading | 09, 24-26 | Thread ID handling (no new case, subject threading, body threading, invalid thread) |
-| 4 | loop-prevention | 10 | Prevents infinite email loops from org-wide sender |
-| 5 | duplicates | 11-14 | Duplicate detection (exact match, same subject, same body, different sender) |
-| 6 | attachments | 15-20 | Attachment handling (sizes, p7s filtering, rejected types, combined) |
+| 4 | loop-prevention | 10 | An email from the org-wide sender gives one Case and one auto-response, no loop |
+| 5 | duplicates | 11-14, 39, 40 | Duplicate detection (exact match, same subject, same body, different sender, short body with trailing newlines, long body) |
+| 6 | attachments | 15-20, 38 | Attachment handling (sizes, p7s filtering, rejected types, combined, lost email files) |
 | 7 | spam-filter | 21 | Spam keyword detection in subject |
 | 8 | contact-matching | 22a-23c | From Name to Contact matching via SMTP (match, no-match, blank) |
-| 9 | body-size | 27-35 | Large body handling (512KB through 16MB) |
+| 9 | long-body | 27-28, 37 | Long bodies (34K plain text, 33K HTML) |
+| 10 | checksum-null | 29 | Null checksum Case does not block a new Case |
+| 11 | body-size | 30-35 | Large body handling (512KB through 16MB) |
 
 > Note: Derive categories dynamically by reading the `category` field from each test JSON file. The table above is representative — always read the actual files to get current categories and counts.
 
@@ -537,6 +549,10 @@ Read the test case JSON file and present:
 > Description: {description}
 > Send method: {sendMethod}
 
+### Step 3.1b: Skip a test whose variables are not configured
+
+Before any precondition or send, read the resolved config (`node src/config-loader.js --env <ENV> ...`). If the test JSON contains `{{smtp_sender_email_alt}}` and `senderEmailAlt` is `null`, do NOT run preconditions or send. Record the test with `status: "SKIPPED"` and `failure.details` set to the reason (for example "senderEmailAlt is not configured for QA in env-config.json; tests 23A-23C need a second sender address"). `smtp-sender.js` enforces the same rule (exit code 4, `"status":"SKIPPED"`), so a SKIPPED result from the sender is recorded the same way. SKIPPED is neither a pass nor a failure; say so in the summary.
+
 ### Step 3.2: Handle Preconditions
 
 If the test has `preconditions` (e.g., creating a Case that must exist beforehand), handle them:
@@ -545,7 +561,7 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
   ```zsh
   sf data create record --sobject Case --values "Subject='<subject>' Status='<status>' Origin__c='<origin>'" --target-org <orgAlias> --json
   ```
-  Capture the resulting Case ID and any thread_id from the response.
+  Capture the resulting Case ID. For `thread_id`, read the Case back (`sf data query --query "SELECT Thread_Id__c FROM Case WHERE Id='<caseId>'"`) and turn the value into the COMPLETE reference `ref:<token>:ref` with `toThreadReference` in `src/thread-id.js` (it keeps a value that is already complete). Use that value for `{{thread_id}}` everywhere: tests write the bare `{{thread_id}}` in the subject or body, never `ref:{{thread_id}}` or `ref:_{{thread_id}}:ref`. Never use the Case Id as the thread id.
 
 - **`ensure-contact`**: Verify or create the required Contact:
   ```zsh
@@ -556,20 +572,26 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
   sf data create record --sobject Contact --values "FirstName='<first>' LastName='<last>' Email='<email>'" --target-org <orgAlias> --json
   ```
 
+- **`create-case-null-checksum`** (test 29): create the Case with `sf data create record` (not through the handler), so `Inbound_Email_Checksum__c` stays null. Pass every field in `fields`, including `ContactId` (from the earlier `ensure-contact` output): the duplicate check only looks at the sender Contact's most recent Case, so a Case with no Contact would make the test pass for the wrong reason.
+
+- **`outputs`**: if a precondition lists `outputs` (for example `["contactId"]`), keep those values (the new record's Id for `contactId` and `caseId`) and use them for later `{{...}}` variables.
+
 ### Step 3.3: Send Email via SMTP
 
 All tests are sent via the `smtp-sender.js` module. The mode is determined by the test category:
-- Tests 22/23 (contact-matching): use `--mode manipulated`
-- All other tests: use `--mode standard` (default)
+- You do not choose the mode: `smtp-sender.js` uses `manipulatedSmtp` when the test JSON says `"sendMethod": "smtp-manipulated"` (tests 10, 14, 23A-23C) and `standardSmtp` otherwise. `--mode standard|manipulated` overrides this only for debugging
 
 ```zsh
-node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-config <configPath> --credentials <credentialsPath> --env <ENV_NAME> [--mode manipulated]
+node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-config <configPath> --credentials <credentialsPath> --env <ENV_NAME> --timestamp <TS> [--mode manipulated]
 ```
+
+`<TS>` is the one timestamp (Unix epoch milliseconds, digits only) you generated for this test before creating preconditions: use the same value in precondition subjects, `--timestamp`, and the queries (`--run-id` is an alias). Missing attachment files under `generated-emails/attachments/` are generated automatically.
 
 - If this exits 0: email was sent successfully. Parse the JSON output for `messageId`.
 - If this fails with exit code 2 (auth_failure): report the SMTP credential error and suggest checking the App Password.
 - If this fails with exit code 1 (connection_timeout): suggest checking network connectivity.
 - If this fails with exit code 3 (send_failure): report the error and offer to retry or skip.
+- If this exits with code 4 (SKIPPED): a required variable such as `senderEmailAlt` is not configured. Nothing was sent. Record the test as SKIPPED with the `reason` from the output (see Step 3.1b).
 
 ### Step 3.4: Wait for Salesforce Processing
 
@@ -594,9 +616,13 @@ sf data query --query "<SOQL_QUERY>" --target-org <orgAlias> --json
 Replace template variables in the SOQL:
 - `{{timestamp}}` → the timestamp used when generating the email
 - `{{caseId}}` → the Case ID from a previous query result or precondition
-- `{{thread_id}}` → the thread ID from a precondition
+- `{{thread_id}}` → the complete `ref:<token>:ref` reference of the precondition Case (see Step 3.2, `src/thread-id.js`)
 - `{{primary_email}}` → from loaded config
 - `{{org_wide_email}}` → from loaded config
+- `{{smtp_sender_email}}` and `{{sender_email}}` → `senderEmail` from the loaded config (the credentials sender)
+- `{{smtp_sender_email_alt}}` → `senderEmailAlt` from the loaded config (SKIPPED when null, Step 3.1b)
+- `{{open_case_status}}` → `openCaseStatus` from the loaded config (default `Waiting on Customer`)
+- `{{contactId}}` → the Contact Id from an `ensure-contact` precondition that lists `contactId` in `outputs`
 
 **Retry logic**: If the initial poll returns no results, retry up to `maxRetries` times (default 5) with `retryInterval` second intervals (default 10). For body-size tests (30-35), keep retrying until `bodySizePollWindow` seconds (default 300) have elapsed instead. Report the attempt number:
 
@@ -604,12 +630,20 @@ Replace template variables in the SOQL:
 
 ### Step 3.6: Evaluate Assertions and Report Result
 
-Compare query results against the test's `assertions`:
+Compare query results against the test's `assertions`. Each assertion names a `field` (a relationship path such as `ContentDocument.Title` is read from the nested JSON), an `operator` and usually a `value`. When a query returns several rows, an assertion passes if it holds for the row(s) the query selected; report the actual values for any that do not. Operators:
 
-- **`equals`**: field value must match exactly
+- **`equals`**: field value must match exactly (booleans and numbers compare as JSON values)
 - **`not_null`**: field must have a value
 - **`contains`**: field value must contain the substring
-- **`recordCount` equals N**: the total number of records must equal N
+- **`not_contains`**: field value must NOT contain the substring (a null or empty field passes). Used by test 36 to prove `cid:` is gone from `HtmlBody`.
+- **`starts_with`**: field value must begin with the string
+- **`greater_than_or_equal`**: numeric field value (or `recordCount`) must be at least `value`
+- **`char_length_equals`**: the field's string length (number of characters) must equal `value`
+- **`char_length_gte`**: the field's string length must be at least `value`. Used by test 37 so a wrapper added by Salesforce is not a false failure.
+- **`recordCount`** (a pseudo-field, with `equals` or `greater_than_or_equal`): the total number of records the query returned. This is how to assert on `COUNT()`-style checks for any object, for example `Attachment` rows with `ParentId` = the LostEmail__c Id (test 38). `cnt` and `COUNT` are the same idea for the `count_cases_by_subject` function queries (tests 11, 14, 39).
+- **`any`** and **`report_observed`**: never fail. Record what was seen (`note` or `value` says what to report). Used only for informational extras, such as the LostEmail queries of tests 34 and 35; never as the only assertion of a query that decides PASS or FAIL.
+
+Variables you fill in from earlier results: `{{caseId}}` (Id of the Case from the test's first `Case` query or precondition), `{{lostEmailId}}` (Id of the `LostEmail__c` row from the test's `LostEmail__c` query, test 38), `{{thread_id}}`, `{{timestamp}}`, `{{startTime}}`. Body placeholders such as `{{body_generator:chars=34000}}`, `{{body_generator:size=524288}}` and `{{body_generator:html=33000}}` are expanded by `smtp-sender.js` when it sends; the agent does not expand them.
 
 #### Record results as you go (for the Step 4.2 session JSON)
 
@@ -766,7 +800,7 @@ This agent orchestrates the following existing Node.js modules. Do NOT reimpleme
 
 **smtp-sender modes:**
 - `--mode standard` (default): Sends via `standardSmtp` config (smtp.gmail.com). Used for all tests except 22/23.
-- `--mode manipulated`: Sends via `manipulatedSmtp` config. Used for tests 22/23 (From Name manipulation).
+- `--mode manipulated`: Sends via `manipulatedSmtp` config. Chosen automatically for tests whose `sendMethod` is `smtp-manipulated` (10, 14, 23A-23C).
 - `--env <ENV>`: Specifies which environment's primary email to send TO (DEV, QA, UAT).
 
 For Salesforce queries and record operations, use the SF CLI directly:
@@ -784,7 +818,7 @@ For Salesforce queries and record operations, use the SF CLI directly:
 - All shell commands must be **macOS zsh-compatible**. Do not use bash-only syntax.
 - Test case files are in `tests/cases/test-XX-description.json` format.
 - Generated .eml files go to `generated-emails/` (gitignored, legacy — no longer primary send method).
-- **All tests are now sent via SMTP.** Tests 22/23 use `--mode manipulated`; all others use `--mode standard` (default).
+- **All tests are now sent via SMTP.** The mode follows the test's `sendMethod` (`smtp-manipulated`: 10, 14, 23A-23C; all others standard).
 - The `sendMethod` field in test case JSON is informational. The agent always uses `smtp-sender.js` with the appropriate `--mode`.
 - Each test uses a `{{timestamp}}` in the subject for isolation. Generate a fresh timestamp (Unix epoch milliseconds) at the start of each test.
 - The `verification.type` field hints at what the test expects:

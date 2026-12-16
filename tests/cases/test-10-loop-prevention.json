@@ -1,15 +1,16 @@
 {
   "id": "10",
-  "name": "Loop prevention blocks Case creation from org-wide email sender",
+  "confluence": ["8"],
+  "name": "Email from the org-wide address creates one Case and causes no loop",
   "category": "loop-prevention",
-  "description": "Verifies that when the sender address matches the org-wide email address, no new Case is created (prevents infinite email loops)",
-  "plainSummary": "Sends an email from the org-wide address and checks no Case is created, so the system cannot loop with itself.",
+  "description": "Confluence plan test 8: an email sent from the org-wide address must not cause a loop, 'either by creating more cases OR by responding to itself on the single case'. The handler has no sender-equals-org-wide check (CaseInboundEmailHandler.qa.cls); loop control is only the most-recent-Case duplicate rule (lines 363 to 401). So the expected result is ONE Case for the email, ONE outgoing auto-response on it, and no second Case or second inbound message created from that auto-response. The plan also needs the Case Routing Address of the receiving alias to have an auto-response set up. Because a loop would show up late, a PASS is only trustworthy after the full poll window.",
+  "plainSummary": "Sends an email from the org-wide address and checks it makes exactly one Case with one auto-response and no extra Case or reply from itself.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "from": "{{org_wide_email}}",
     "subject": "Test-10-{{timestamp}} Loop Prevention Test",
-    "textBody": "This email is sent from the org-wide address and should not create a Case.",
-    "htmlBody": "<p>This email is sent from the org-wide address and should not create a Case.</p>",
+    "textBody": "This email is sent from the org-wide address. It should create one Case, one auto-response and no loop.",
+    "htmlBody": "<p>This email is sent from the org-wide address. It should create one Case, one auto-response and no loop.</p>",
     "attachments": [],
     "inlineImages": [],
     "fromNameOverride": null
@@ -17,27 +18,44 @@
   "sendMethod": "smtp-manipulated",
   "preconditions": [],
   "verification": {
-    "type": "no-case-created",
+    "type": "case-created",
     "queries": [
       {
         "object": "Case",
-        "filter": "Subject = 'Test-10-{{timestamp}} Loop Prevention Test'",
+        "filter": "Subject LIKE '%Test-10-{{timestamp}}%'",
         "assertions": [
-          { "field": "COUNT", "operator": "equals", "value": 0 }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          },
+          {
+            "field": "Subject",
+            "operator": "equals",
+            "value": "Test-10-{{timestamp}} Loop Prevention Test"
+          }
         ]
       },
       {
         "object": "EmailMessage",
-        "filter": "Subject = 'Test-10-{{timestamp}} Loop Prevention Test' AND Status = '3'",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
         "assertions": [
-          { "field": "COUNT", "operator": "equals", "value": 0 }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
         ]
       },
       {
-        "object": "LostEmail__c",
-        "filter": "Subject__c = 'Test-10-{{timestamp}} Loop Prevention Test' AND Sender__c = '{{org_wide_email}}'",
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
         "assertions": [
-          { "field": "Id", "operator": "any", "note": "May or may not exist depending on whether spam filter captures it or silently discards" }
+          {
+            "field": "recordCount",
+            "operator": "equals",
+            "value": 1
+          }
         ]
       }
     ]
