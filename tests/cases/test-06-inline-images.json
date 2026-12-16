@@ -1,10 +1,10 @@
 {
   "id": "06",
   "confluence": ["7"],
-  "name": "Inline images stored as files on the EmailMessage and the Case",
+  "name": "Inline images stored as files on the EmailMessage only",
   "category": "basic-creation",
-  "description": "Verifies that inline images are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink. The handler also links the file to the Case itself (Visibility AllUsers, so it shows in My ASU) and rewrites the cid: reference in the EmailMessage HtmlBody to the rendition URL /sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId> (PR 9472; the old /version/download/ form only downloaded the file, it did not display inline).",
-  "plainSummary": "Sends an email with an embedded image and checks the image is saved on the inbound email message and on the Case.",
+  "description": "Verifies that inline images are stored as Lightning files (ContentVersion) linked to the inbound EmailMessage via ContentDocumentLink. The link has Visibility AllUsers, and since SFE-105933 the handler no longer links the file to the Case (My ASU finds it through the Case's emails). The handler also rewrites the cid: reference in the EmailMessage HtmlBody to the rendition URL /sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId> (PR 9472; the old /version/download/ form only downloaded the file, it did not display inline).",
+  "plainSummary": "Sends an email with an embedded image and checks the image is saved on the inbound email message (AllUsers) and not linked to the Case.",
   "emailProperties": {
     "to": "{{primary_email}}",
     "subject": "Test-06-{{timestamp}}",
@@ -43,7 +43,7 @@
       },
       {
         "object": "ContentDocumentLink",
-        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}') AND Visibility = 'AllUsers'",
         "assertions": [
           {
             "field": "recordCount",
@@ -75,18 +75,9 @@
       },
       {
         "object": "ContentDocumentLink",
-        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "filter": "LinkedEntityId = '{{caseId}}'",
         "assertions": [
-          {
-            "field": "recordCount",
-            "operator": "equals",
-            "value": 1
-          },
-          {
-            "field": "ContentDocument.Title",
-            "operator": "contains",
-            "value": ".png"
-          }
+          { "field": "recordCount", "operator": "equals", "value": 0 }
         ]
       }
     ]

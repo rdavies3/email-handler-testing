@@ -18,7 +18,7 @@ Status words:
 | 4 | No subject, no body, one attachment | 41 | Covered | Description "Attachment received at", one inbound email, one auto-response. Needs `txt` in Valid Attachment Types |
 | 5 | No subject, no body, no attachment | 42 | Covered | Description "without email body or attachment", one inbound email, one auto-response |
 | 6 | Close, reply, re-open, back to the queue | 07 | Partly | Status `Re-Opened` asserted; owner back to the queue is not. Needs org setup (reopen threshold, Closed and Re-Opened statuses) |
-| 7 | Inline images | 06, 36 | Partly | File stored on the EmailMessage AND the Case, `cid:` replaced by the `renditionDownload` URL (PR 9472). Display in Case Feed and in the HTML view needs a human look |
+| 7 | Inline images | 06, 36 | Partly | File stored on the EmailMessage only (AllUsers, no Case link), `cid:` replaced by the `renditionDownload` URL (PR 9472). Display in Case Feed and in the HTML view needs a human look |
 | 8 | Send to and from the same address, no loop | 10 | Covered | One Case, one auto-response. Needs org-wide address; the sender must be spoofable (manipulated server) |
 | 9A, 9B | Exact duplicate, one Case | 11 | Covered | "One auto-response" not asserted |
 | 10A, 10B | Same subject, different body: two Cases | 12 | Covered | Two auto-responses not asserted |
@@ -26,7 +26,7 @@ Status words:
 | 12 | Small plus about 5.5 MB attachment together | 15, 16, 05 | Partly | Each size alone (512 KB, 5.5 MiB) and 1 MB plus small together; never the exact pair; "no problem-with-attachment email" not asserted |
 | 13 | `.p7s` only | 17 | Partly | No file on the EmailMessage or the Case asserted; "no reject email" not asserted. Needs `p7s` in Valid Attachment Types |
 | 14 | Reply with 2+ invalid attachments | 18 | Partly | One `.xyz` file, not 2+; a rejection email and the LostEmail are asserted; no new Case asserted. Needs org setup (Attachment_Logging, template, `xyz` not valid) |
-| 15 | Reply with 2+ valid attachments | 19 | Partly | One file, not 2+; no new Case, no rejection email, file linked to EmailMessage and Case |
+| 15 | Reply with 2+ valid attachments | 19 | Partly | One file, not 2+; no new Case, no rejection email, file linked to the EmailMessage only (AllUsers) |
 | 16A | Spam term in the subject | 21 | Covered | Needs a spam filter named UNSUBSCRIBE and Spam_Logging on (org setup) |
 | 16B | Spam term in the body | none | Not covered | The handler checks only the HTML body for body filters |
 | 17 | Customer Replied | 08 | Covered | Starts from `{{open_case_status}}` (not New). Needs that status in the org |

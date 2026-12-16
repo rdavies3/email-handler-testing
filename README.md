@@ -390,7 +390,7 @@ sf data query --query "SELECT Id, Subject, CaseNumber FROM Case WHERE Subject = 
 
 ### Attachment Verification
 
-**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. Since PR #9472 (the My ASU fix, merging to qa) each file is linked to **both** the inbound EmailMessage and the Case itself (`Visibility = 'AllUsers'`, so it shows in My ASU). They are no longer legacy `Attachment` records. Before that change (QA handler modified 2026-10-21) files were linked only to the EmailMessage and a query on the Case id returned 0 rows; run these tests only against a handler that has PR #9472, otherwise the Case-link checks fail. The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
+**Important:** The current handler stores attachments as Lightning files (`ContentVersion`), linked by `ContentDocumentLink` to the inbound **EmailMessage**. Since SFE-105933 each file is linked to the inbound EmailMessage **only**, with `Visibility = 'AllUsers'`; there is no Case link (My ASU finds the files through the Case's emails; PR #9472 had linked them to the Case too). They are no longer legacy `Attachment` records. Before that change (QA handler modified 2026-10-21) files were linked only to the EmailMessage and a query on the Case id returned 0 rows; run these tests only against a handler that has SFE-105933, otherwise the no-Case-link checks fail. The DEV handler (modified 2026-12-07) still wrote legacy `Attachment` records on the Case when last run, so attachment tests 05, 06, 15, 16, 19 and 20 are expected to fail in DEV until the new storage is deployed there.
 
 ```sql
 -- CORRECT: files are linked to the EmailMessage(s) on the Case
@@ -398,10 +398,13 @@ SELECT ContentDocument.Title, ContentDocument.FileExtension, ContentDocument.Con
 FROM ContentDocumentLink
 WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>')
 
--- ...and, since PR #9472, to the Case itself (visible to the student in My ASU)
+-- Email files carry AllUsers
 SELECT ContentDocument.Title, Visibility
 FROM ContentDocumentLink
-WHERE LinkedEntityId = '<CaseId>' AND Visibility = 'AllUsers'
+WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '<CaseId>') AND Visibility = 'AllUsers'
+
+-- Since SFE-105933 there is no Case link: this returns 0 rows for email files
+SELECT ContentDocument.Title FROM ContentDocumentLink WHERE LinkedEntityId = '<CaseId>'
 
 -- Not used any more (legacy): Attachment records on the Case
 SELECT Id, Name, BodyLength FROM Attachment WHERE ParentId = '<CaseId>'
@@ -541,7 +544,7 @@ If you run the same body-size tests multiple times in one day, deduplication may
 | 33 | body-size | 4MB body → Case created | standard | None |
 | 34 | body-size | 8MB body → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None |
 | 35 | body-size | 16MB body (exactly 16 MiB, the plan's boundary) → Case, Description of at least 31,500 characters, one inbound EmailMessage | standard | None; the mail provider must accept the message |
-| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=` URL in HtmlBody, file also linked to the Case (Dawn's QA test 7) | standard | Generated test files |
+| 36 | basic-creation | Inline image in HTML email: stored as file on EmailMessage, `cid:` gone, `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=` URL in HtmlBody, file linked to the EmailMessage only, with AllUsers (Dawn's QA test 7) | standard | Generated test files |
 | 37 | long-body | 33K HTML body plus 33K text body kept in full on the EmailMessage (Dawn's QA test 24) | standard | None |
 | 38 | attachments | Lost email holds the accepted file as a File and has no legacy Attachment record (Dawn's QA test 25) | standard | `Attachment_Logging__c` on |
 | 39 | duplicates | Same short (300 character) body ending in CRLF CRLF sent twice → 1 Case (plan test 9A with a trailing newline, Dawn's QA test 27). May fail: a failure is the finding | standard | Single Contact for the sender |

@@ -49,7 +49,7 @@
       },
       {
         "object": "ContentDocumentLink",
-        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')",
+        "filter": "LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}') AND Visibility = 'AllUsers'",
         "assertions": [
           { "field": "recordCount", "operator": "equals", "value": 1 },
           { "field": "ContentDocument.Title", "operator": "equals", "value": "test-small.txt" },
@@ -58,10 +58,9 @@
       },
       {
         "object": "ContentDocumentLink",
-        "filter": "LinkedEntityId = '{{caseId}}' AND Visibility = 'AllUsers'",
+        "filter": "LinkedEntityId = '{{caseId}}'",
         "assertions": [
-          { "field": "recordCount", "operator": "equals", "value": 1 },
-          { "field": "ContentDocument.Title", "operator": "contains", "value": "test-small.txt" }
+          { "field": "recordCount", "operator": "equals", "value": 0 }
         ]
       }
     ]

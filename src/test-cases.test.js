@@ -120,16 +120,19 @@ describe('tests/cases', () => {
     expect(JSON.stringify(t36.verification)).toContain('renditionDownload?rendition=ORIGINAL_Png&versionId=');
   });
 
-  it('every test that expects a stored email file also asserts the Case link, and the rejected-file tests assert none', () => {
+  it('every test that expects a stored email file asserts it on the EmailMessage with AllUsers and asserts no Case link; the rejected-file tests assert none anywhere', () => {
     const emailLink = (q) => q.object === 'ContentDocumentLink' && q.filter.includes('FROM EmailMessage');
     const caseLink = (q) => q.object === 'ContentDocumentLink' && /LinkedEntityId = '\{\{caseId\}\}'/.test(q.filter);
     const count = (q) => (q.assertions.find((a) => a.field === 'recordCount') || {}).value;
     for (const id of ['05', '06', '15', '16', '19', '20', '36']) {
       const tc = cases.find((c) => c.tc.id === id).tc;
-      const q = tc.verification.queries.find(caseLink);
-      expect(q, `test ${id} needs a Case-link query`).toBeDefined();
-      expect(q.filter, `test ${id}`).toContain("Visibility = 'AllUsers'");
-      expect(count(q), `test ${id}`).toBeGreaterThan(0);
+      const eq = tc.verification.queries.find(emailLink);
+      expect(eq, `test ${id} needs an EmailMessage-link query`).toBeDefined();
+      expect(eq.filter, `test ${id}`).toContain("Visibility = 'AllUsers'");
+      expect(count(eq), `test ${id}`).toBeGreaterThan(0);
+      const cq = tc.verification.queries.filter(caseLink);
+      expect(cq.length, `test ${id} needs a no-Case-link query`).toBe(1);
+      expect(count(cq[0]), `test ${id} Case link`).toBe(0);
     }
     for (const id of ['17', '18']) {
       const tc = cases.find((c) => c.tc.id === id).tc;
