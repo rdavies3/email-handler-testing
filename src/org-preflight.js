@@ -45,7 +45,15 @@ function soqlString(v) {
  * @param {{ emailAddresses: {primary:string,secondary:string,tertiary:string}, orgWideEmailAddress?: string }} env
  * @returns {Object<string,string>} name to SOQL
  */
-function buildQueries(env) {
+// The handler's contact matcher (IncomingCommunicationContactMatcher) looks the sender up in all of these.
+const SENDER_EMAIL_FIELDS = ['Email', 'ASU_Gmail__c', 'EPO_Email__c', 'ASU_Email__c', 'Lead_Email__c', 'Lead_Secondary_Email__c', 'Personal_Email__c', 'Corporate_Relations_Email__c'];
+// Tests 22A-22C ensure one Contact (Test / Contact Alpha) on the sender address. 22B and 22C only pass when
+// that is the ONLY Contact on the address: with two or more, a From Name that matches none of them makes the
+// handler create a new Contact (Confluence test 22 prep: "there should only be 1 contact with the email").
+const SINGLE_CONTACT_TESTS = ['22B', '22C'];
+const TEST_22_CONTACT = { FirstName: 'Test', LastName: 'Contact Alpha' };
+
+function buildQueries(env, senderEmail) {
   const aliases = [env.emailAddresses.primary, env.emailAddresses.secondary, env.emailAddresses.tertiary]
     .filter(Boolean).map(soqlString).join(', ');
   const q = {
@@ -56,6 +64,10 @@ function buildQueries(env) {
     rules: `SELECT Email_Address__c, Queue_ID__c FROM Case_Assignment_Rule__c WHERE Email_Address__c IN (${aliases})`,
     statuses: 'SELECT MasterLabel, IsClosed FROM CaseStatus',
   };
+  if (senderEmail) {
+    const v = soqlString(String(senderEmail).toLowerCase());
+    q.senderContacts = `SELECT Id, FirstName, LastName FROM Contact WHERE ${SENDER_EMAIL_FIELDS.map((f) => `${f} = ${v}`).join(' OR ')}`;
+  }
   if (env.orgWideEmailAddress) {
     q.orgWide = `SELECT Address FROM OrgWideEmailAddress WHERE Address = ${soqlString(env.orgWideEmailAddress)}`;
   }
@@ -205,6 +217,21 @@ function evaluate(env, data, opts) {
     checks.push({ id: 'statuses', status: need.every(([, l]) => label(l)) ? 'OK' : 'SKIPPED', message: 'Case Status values for tests 07 and 08', tests: ['07', '08'] });
   }
 
+  // 8. Only one Contact on the sender address (tests 22B and 22C)
+  if (data.senderContacts !== undefined) {
+    if (unreadable('senderContacts')) {
+      check('sender-contacts', 'SKIPPED', `Could not read the sender's Contacts (${unreadable('senderContacts')})`, SINGLE_CONTACT_TESTS);
+    } else {
+      const all = rows('senderContacts');
+      const others = all.filter((c) => c.FirstName !== TEST_22_CONTACT.FirstName || c.LastName !== TEST_22_CONTACT.LastName);
+      const alphas = all.length - others.length;
+      if (others.length || alphas > 1) {
+        const list = all.map((c) => `${c.Id} (${[c.FirstName, c.LastName].filter(Boolean).join(' ')})`).join(', ');
+        check('sender-contacts', 'SKIPPED', `The sender address has ${all.length} Contacts (${list}); tests 22B and 22C need Test / Contact Alpha to be the only one. Send from an address no real person's Contact uses (docs/proposals/b2-non-person-sender.md), or, if the extras are leftover test Contacts, merge them away first`, SINGLE_CONTACT_TESTS);
+      } else check('sender-contacts', 'OK', `The sender address has ${all.length} Contact(s), all Test / Contact Alpha`, []);
+    }
+  }
+
   // Fold into per-test results
   const global = reasonsByTest['*'] || [];
   const ids = options.testIds || [...new Set(Object.keys(reasonsByTest).filter((k) => k !== '*'))];
@@ -231,10 +258,10 @@ function runQuery(alias, soql) {
 }
 
 /** Collect all data for an env. `query` is injectable for tests. */
-function collect(alias, env, query) {
+function collect(alias, env, query, senderEmail) {
   const run = query || runQuery;
   const data = {};
-  for (const [name, soql] of Object.entries(buildQueries(env))) data[name] = run(alias, soql);
+  for (const [name, soql] of Object.entries(buildQueries(env, senderEmail))) data[name] = run(alias, soql);
   return data;
 }
 
@@ -263,7 +290,8 @@ function main() {
   const env = cfgRes.data.environments && cfgRes.data.environments[args.env];
   if (!env) { process.stderr.write(`ERROR: environment ${args.env} not in env-config\n`); process.exit(1); }
   if (args.dryRun) {
-    process.stdout.write(JSON.stringify({ orgAlias: env.orgAlias, queries: buildQueries(env) }, null, 2) + '\n');
+    const dryCred = loadJsonFile(args.credentials || 'credentials.json');
+    process.stdout.write(JSON.stringify({ orgAlias: env.orgAlias, queries: buildQueries(env, !dryCred.error && dryCred.data.senderEmail) }, null, 2) + '\n');
     process.exit(0);
   }
   let senders = [];
@@ -271,7 +299,7 @@ function main() {
   if (!credRes.error && credRes.data.senderEmail) senders.push(credRes.data.senderEmail);
   if (env.senderEmailAlt) senders.push(env.senderEmailAlt);
   senders = senders.concat(Object.values(env.emailAddresses || {}));
-  const data = collect(env.orgAlias, env, null);
+  const data = collect(env.orgAlias, env, null, !credRes.error && credRes.data.senderEmail);
   if (Object.values(data).every((d) => !Array.isArray(d))) {
     process.stderr.write(`ERROR: no query worked. Is the org '${env.orgAlias}' logged in? (sf org login web --alias ${env.orgAlias})\n`);
     process.exit(2);
@@ -285,6 +313,6 @@ function main() {
   process.exit(0);
 }
 
-module.exports = { assertReadOnly, buildQueries, evaluate, collect, parseArgs, NEEDS_VALID_TYPES, NEEDS_INVALID_TYPES };
+module.exports = { assertReadOnly, buildQueries, evaluate, collect, parseArgs, NEEDS_VALID_TYPES, NEEDS_INVALID_TYPES, SINGLE_CONTACT_TESTS };
 
 if (require.main === module) main();

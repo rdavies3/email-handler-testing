@@ -39,6 +39,37 @@ describe('buildQueries', () => {
   });
 });
 
+describe('sender contacts (tests 22B and 22C)', () => {
+  const ids22 = ['22A', '22B', '22C', '05'];
+  it('queries every email field the matcher uses, read-only and escaped', () => {
+    const q = buildQueries(env, "O'Neil@Example.com").senderContacts;
+    expect(q).toMatch(/^SELECT /);
+    expect(q).toContain("Personal_Email__c = 'o\\'neil@example.com'");
+    expect(q.match(/ = /g).length).toBe(8);
+  });
+  it('has no sender query when no sender is configured', () => {
+    expect(buildQueries(env).senderContacts).toBeUndefined();
+  });
+  it('one Test / Contact Alpha, or none yet, is ready', () => {
+    for (const rows of [[], [{ Id: '003A', FirstName: 'Test', LastName: 'Contact Alpha' }]]) {
+      const d = good(); d.senderContacts = rows;
+      expect(evaluate(env, d, { testIds: ids22 }).skipped).toEqual([]);
+    }
+  });
+  it('another Contact on the sender address skips only 22B and 22C, naming the Contacts', () => {
+    const d = good();
+    d.senderContacts = [{ Id: '003A', FirstName: 'Test', LastName: 'Contact Alpha' }, { Id: '003B', FirstName: 'Carl', LastName: 'Salesforce' }];
+    const r = evaluate(env, d, { testIds: ids22 });
+    expect(r.skipped).toEqual(['22B', '22C']);
+    expect(r.tests['22B'].reasons[0]).toContain('003B (Carl Salesforce)');
+  });
+  it('two Test / Contact Alpha Contacts also skip 22B and 22C', () => {
+    const d = good();
+    d.senderContacts = [{ Id: '003A', FirstName: 'Test', LastName: 'Contact Alpha' }, { Id: '003C', FirstName: 'Test', LastName: 'Contact Alpha' }];
+    expect(evaluate(env, d, { testIds: ids22 }).skipped).toEqual(['22B', '22C']);
+  });
+});
+
 describe('evaluate', () => {
   it('a fully configured sandbox has nothing SKIPPED', () => {
     const r = evaluate(env, good(), { testIds: ids });

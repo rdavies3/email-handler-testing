@@ -573,6 +573,7 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
   ```zsh
   sf data create record --sobject Contact --values "FirstName='<first>' LastName='<last>' Email='<email>'" --target-org <orgAlias> --json
   ```
+  Tests 22B and 22C also need this Contact to be the **only** Contact on the sender address, across every email field the matcher reads. With two or more, a From Name that matches none of them makes the handler create a new Contact and the test fails. The preflight (Step 1.5, check `sender-contacts`) skips them when that isn't true. Never merge or delete a real person's Contact to make it true. Use a sender address nobody else has (`docs/proposals/b2-non-person-sender.md`). The Confluence plan's test 22 has the same prep rule. On Dec 18 QA had two leftover Contacts on `salesforce@carl.me` from the October run, and they were merged into the original.
 
 - **`create-case-null-checksum`** (test 29): create the Case with `sf data create record` (not through the handler), so `Inbound_Email_Checksum__c` stays null. Pass every field in `fields`, including `ContactId` (from the earlier `ensure-contact` output): the duplicate check only looks at the sender Contact's most recent Case, so a Case with no Contact would make the test pass for the wrong reason.
 
@@ -719,6 +720,19 @@ If the user says "continue" and there are more tests, proceed to the next test. 
 ## Phase 4: Session Summary & PDF Report
 
 When the session ends (either all tests completed or user chose to stop), **always generate a PDF report** as the final step.
+
+### Step 4.0: After-run checks (read-only, then one cleanup)
+
+1. **Apex Exception Cases.** The handler logs its own failures as Cases with a subject starting "Apex Exception", for example an auto-reply that can't send from the org-wide address. A test can pass while one of these is logged. Query the ones created since the run started:
+   ```zsh
+   sf data query --query "SELECT CaseNumber, Subject, CreatedDate FROM Case WHERE Subject LIKE 'Apex Exception%' AND CreatedDate >= <run start, e.g. 2026-12-18T19:00:00Z>" --target-org <orgAlias> --json
+   ```
+   List every row in the summary and the report under "Apex Exception Cases during the run", with its CaseNumber and the first line of its Description. These are findings, not test failures. My ASU Help tab replies used to log one each time, because the guest user can't send from the org-wide address. That was fixed on Dec 18 (SFE-105933), so a new one is worth reporting.
+2. **Hash jobs.** Contact and Lead changes start `*HashUpdateBatch` jobs that can fill the flex queue (100 jobs), and then other batches, such as Contact Upload, can't start. Count them:
+   ```zsh
+   sf data query --query "SELECT Id, ApexClass.Name, Status FROM AsyncApexJob WHERE ApexClass.Name LIKE '%HashUpdateBatch' AND Status IN ('Holding','Queued','Preparing','Processing')" --target-org <orgAlias> --json
+   ```
+   If any are left, tell the tester and offer to abort them (sandbox only): `System.abortJob` for each Id in an anonymous Apex run. Abort only `*HashUpdateBatch` jobs, never other jobs.
 
 ### Step 4.1: Display In-Chat Summary
 
