@@ -1,0 +1,140 @@
+{
+  "id": "48",
+  "confluence": [
+    "30"
+  ],
+  "name": "New inbound email routed to a coach sets Last Contact Made and Method",
+  "category": "last-contact",
+  "description": "Ed Plus sheet row 6. A new Case gets its owner from the Case_Assignment_Rule__c of the address it was sent to (Queue_ID__c may hold a User Id). For the run, the tertiary alias rule's Queue_ID__c is pointed at {{coach_user_id}} (original saved and restored in cleanup, which runs first). A new email (no thread id) is sent to {{tertiary_email}} from the sender address; the handler creates a Case owned by the coach, links the sender's Contact and adds the inbound EmailMessage. Expected (Ed Plus sheet): Made = the email date, Method = Email, Attempt unchanged. Known gap: the tertiary alias sends an auto-response, and that outbound EmailMessage sits on the same coach-owned Case, so the trigger also moves Attempt to the auto-response time (QA, 2026-12-17, Case 36800087: FAIL for this reason only). The Attempt assertion stays as the sheet expects it, so it flags the gap until the handler or the trigger skips auto-responses.",
+  "plainSummary": "Points the tertiary address's assignment rule at a coach for the run, sends a new email, and checks the new Case's Contact gets Last Contact Made and Method Email.",
+  "emailProperties": {
+    "to": "{{tertiary_email}}",
+    "subject": "Test-48-{{timestamp}}",
+    "textBody": "New email routed to a coach (last-contact test 48).",
+    "htmlBody": "<p>New email routed to a coach (last-contact test 48).</p>",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null
+  },
+  "sendMethod": "smtp",
+  "preconditions": [
+    {
+      "type": "find-contact",
+      "outputs": [
+        "contactId"
+      ],
+      "filter": "Email = '{{smtp_sender_email}}'",
+      "note": "The Contact whose Email is the sender address (must be exactly one row)."
+    },
+    {
+      "type": "set-fields",
+      "object": "Contact",
+      "id": "{{contactId}}",
+      "saveFields": [
+        "Success_Coach_Last_Contact_Made__c",
+        "Success_Coach_Last_Contact_Attempt__c",
+        "Success_Coach_Last_Contact_Method__c",
+        "EdPlus_Engagement_Status__c"
+      ],
+      "fields": {
+        "Success_Coach_Last_Contact_Made__c": "2026-01-05T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Attempt__c": "2026-01-06T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Method__c": "Phone Call"
+      }
+    },
+    {
+      "type": "set-fields",
+      "object": "Case_Assignment_Rule__c",
+      "filter": "Email_Address__c = '{{tertiary_email}}'",
+      "saveFields": [
+        "Queue_ID__c",
+        "Fallback_Queue_Id__c"
+      ],
+      "fields": {
+        "Queue_ID__c": "{{coach_user_id_short}}",
+        "Fallback_Queue_Id__c": null
+      },
+      "note": "Queue_ID__c is a 15-character text field, so it takes the 15-character form of the coach Id. Run this last, just before sending; cleanup restores it first."
+    }
+  ],
+  "verification": {
+    "type": "contact-fields-updated",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Subject = 'Test-48-{{timestamp}}'",
+        "assertions": [
+          {
+            "field": "Subject",
+            "operator": "equals",
+            "value": "Test-48-{{timestamp}}"
+          },
+          {
+            "field": "OwnerId",
+            "operator": "equals",
+            "value": "{{coach_user_id}}"
+          },
+          {
+            "field": "ContactId",
+            "operator": "equals",
+            "value": "{{contactId}}"
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = true",
+        "assertions": [
+          {
+            "field": "Incoming",
+            "operator": "equals",
+            "value": true
+          },
+          {
+            "field": "CreatedDate",
+            "operator": "report_observed",
+            "note": "used for {{emailMessageDate}} when MessageDate is null"
+          },
+          {
+            "field": "MessageDate",
+            "operator": "report_observed",
+            "note": "{{emailMessageDate}} = MessageDate, else CreatedDate"
+          }
+        ]
+      },
+      {
+        "object": "Contact",
+        "filter": "Id = '{{contactId}}'",
+        "assertions": [
+          {
+            "field": "Success_Coach_Last_Contact_Made__c",
+            "operator": "equals",
+            "value": "{{emailMessageDate}}"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Attempt__c",
+            "operator": "equals",
+            "value": "2026-01-06T16:00:00.000+0000"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Method__c",
+            "operator": "equals",
+            "value": "Email"
+          }
+        ]
+      }
+    ]
+  },
+  "cleanup": [
+    {
+      "type": "restore-fields",
+      "object": "Case_Assignment_Rule__c",
+      "filter": "Email_Address__c = '{{tertiary_email}}'"
+    },
+    {
+      "type": "restore-fields",
+      "object": "Contact",
+      "id": "{{contactId}}"
+    }
+  ]
+}

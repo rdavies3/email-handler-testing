@@ -76,6 +76,7 @@ describe('tests/cases', () => {
       'timestamp', 'startTime', 'primary_email', 'secondary_email', 'tertiary_email', 'org_wide_email',
       'smtp_sender_email', 'sender_email', 'smtp_sender_email_alt', 'open_case_status',
       'caseId', 'thread_id', 'contactId', 'lostEmailId', 'body_generator',
+      'coach_user_id', 'coach_user_id_short', 'emailMessageId', 'emailMessageDate',
     ]);
     for (const { file, tc } of cases) {
       const text = JSON.stringify(tc);
@@ -85,11 +86,50 @@ describe('tests/cases', () => {
     }
   });
 
-  it('a test that uses {{contactId}} gets it from an ensure-contact precondition output', () => {
+  it('a test that uses {{contactId}} gets it from an ensure-contact or find-contact precondition output', () => {
     for (const { file, tc } of cases) {
       if (!JSON.stringify(tc.verification).includes('{{contactId}}') && !JSON.stringify(tc.preconditions || []).includes('{{contactId}}')) continue;
-      const outputs = (tc.preconditions || []).filter((p) => p.type === 'ensure-contact').flatMap((p) => p.outputs || []);
-      expect(outputs, `${file} needs an ensure-contact precondition with outputs ["contactId"]`).toContain('contactId');
+      const outputs = (tc.preconditions || []).filter((p) => ['ensure-contact', 'find-contact'].includes(p.type)).flatMap((p) => p.outputs || []);
+      expect(outputs, `${file} needs an ensure-contact or find-contact precondition with outputs ["contactId"]`).toContain('contactId');
+    }
+  });
+
+  it('every set-fields precondition saves what it changes and has a matching restore-fields cleanup', () => {
+    for (const { file, tc } of cases) {
+      for (const p of (tc.preconditions || []).filter((x) => x.type === 'set-fields')) {
+        expect(p.object, `${file}: set-fields needs object`).toBeTruthy();
+        expect(Boolean(p.id) !== Boolean(p.filter), `${file}: set-fields needs exactly one of id or filter`).toBe(true);
+        for (const f of Object.keys(p.fields)) expect(p.saveFields, `${file}: ${f} is set but not saved`).toContain(f);
+        const restore = (tc.cleanup || []).find((c) => c.type === 'restore-fields' && c.object === p.object && c.id === p.id && c.filter === p.filter);
+        expect(restore, `${file}: no restore-fields cleanup for ${p.object}`).toBeDefined();
+      }
+    }
+  });
+
+  it('salesforce-api tests insert their EmailMessage through apiActions and use no SMTP-only fields', () => {
+    for (const { file, tc } of cases) {
+      if (tc.sendMethod !== 'salesforce-api') continue;
+      expect(Array.isArray(tc.apiActions) && tc.apiActions.length > 0, `${file} needs apiActions`).toBe(true);
+      const insert = tc.apiActions.find((a) => a.action === 'insert' && a.object === 'EmailMessage');
+      expect(insert, `${file} needs an EmailMessage insert`).toBeDefined();
+      expect(insert.fields.Incoming, `${file}: the inserted EmailMessage is outbound`).toBe(false);
+      expect(insert.fields.ToAddress, `${file}: never address a real mailbox`).toMatch(/@example\.invalid$/);
+      for (const a of tc.apiActions) expect(['insert', 'update', 'wait', 'check']).toContain(a.action);
+    }
+  });
+
+  it('last-contact tests compare the Contact fields against the email date and restore the Contact', () => {
+    for (const id of categories['last-contact']) {
+      const { file, tc } = cases.find((c) => c.tc.id === id);
+      const qs = tc.verification.queries;
+      const em = qs.findIndex((q) => q.object === 'EmailMessage');
+      const ct = qs.findIndex((q) => q.object === 'Contact');
+      expect(em >= 0 && ct > em, `${file}: the EmailMessage query must come before the Contact query`).toBe(true);
+      const fields = qs[ct].assertions.map((a) => a.field);
+      for (const f of ['Success_Coach_Last_Contact_Made__c', 'Success_Coach_Last_Contact_Attempt__c', 'Success_Coach_Last_Contact_Method__c']) {
+        expect(fields, `${file} must assert ${f}`).toContain(f);
+      }
+      expect((tc.cleanup || []).some((c) => c.type === 'restore-fields' && c.object === 'Contact'), `${file} must restore the Contact`).toBe(true);
     }
   });
 

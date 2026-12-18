@@ -1,0 +1,154 @@
+{
+  "id": "43",
+  "confluence": [
+    "30"
+  ],
+  "name": "Coach outbound email sets Last Contact Attempt and Method when they are blank",
+  "category": "last-contact",
+  "description": "Ed Plus sheet row 1. EmailMessageService.updateContactLastContactInfo (EmailMessageTrigger after insert and after update, feature flag 'Email Message Trigger' / 'Update Contact Last Contact Info') uses the Case OWNER's role (Parent.Owner.UserRole.Name), not who created the email. The precondition Case is owned by {{coach_user_id}} (a QA user with role SC Success Coach, Lead or Manager) and the Contact starts with Attempt and Method blank and Made at a known value. An outbound EmailMessage (Incoming=false, Status 3 = Sent) is inserted through the API on the Case; no real email is sent. Expected: Attempt = the email's MessageDate (CreatedDate when MessageDate is null), Method = Email, Made unchanged.",
+  "plainSummary": "Inserts a sent email from a coach-owned Case and checks the Contact's Last Contact Attempt becomes the email date and Method becomes Email, while Last Contact Made stays the same.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "Test-43-{{timestamp}}",
+    "textBody": "Outbound email for last-contact test 43.",
+    "htmlBody": "<p>Outbound email for last-contact test 43.</p>",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null,
+    "note": "Nothing is sent by SMTP: apiActions insert this content as an EmailMessage."
+  },
+  "sendMethod": "salesforce-api",
+  "apiActions": [
+    {
+      "action": "insert",
+      "object": "EmailMessage",
+      "outputs": [
+        "emailMessageId"
+      ],
+      "fields": {
+        "ParentId": "{{caseId}}",
+        "Incoming": false,
+        "Status": "3",
+        "Subject": "Test-43-{{timestamp}}",
+        "TextBody": "Outbound email for last-contact test 43.",
+        "FromAddress": "{{primary_email}}",
+        "ToAddress": "last-contact-test@example.invalid"
+      }
+    }
+  ],
+  "preconditions": [
+    {
+      "type": "find-contact",
+      "outputs": [
+        "contactId"
+      ],
+      "filter": "FirstName = 'Test' AND LastName = 'Contact Alpha' AND Email != '{{smtp_sender_email}}'",
+      "note": "Test Contact Alpha, whose Email is NOT the sender address (must be exactly one row)."
+    },
+    {
+      "type": "set-fields",
+      "object": "Contact",
+      "id": "{{contactId}}",
+      "saveFields": [
+        "Success_Coach_Last_Contact_Made__c",
+        "Success_Coach_Last_Contact_Attempt__c",
+        "Success_Coach_Last_Contact_Method__c",
+        "EdPlus_Engagement_Status__c"
+      ],
+      "fields": {
+        "Success_Coach_Last_Contact_Made__c": "2026-01-05T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Attempt__c": null,
+        "Success_Coach_Last_Contact_Method__c": null
+      }
+    },
+    {
+      "type": "create-case",
+      "outputs": [
+        "caseId",
+        "thread_id"
+      ],
+      "fields": {
+        "Subject": "Test-43-{{timestamp}}",
+        "Status": "{{open_case_status}}",
+        "ContactId": "{{contactId}}",
+        "Description": "Precondition case for last-contact test 43",
+        "OwnerId": "{{coach_user_id}}"
+      }
+    }
+  ],
+  "verification": {
+    "type": "contact-fields-updated",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Id = '{{caseId}}'",
+        "assertions": [
+          {
+            "field": "OwnerId",
+            "operator": "equals",
+            "value": "{{coach_user_id}}"
+          },
+          {
+            "field": "ContactId",
+            "operator": "equals",
+            "value": "{{contactId}}"
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
+        "assertions": [
+          {
+            "field": "Incoming",
+            "operator": "equals",
+            "value": false
+          },
+          {
+            "field": "Status",
+            "operator": "equals",
+            "value": "3"
+          },
+          {
+            "field": "CreatedDate",
+            "operator": "report_observed",
+            "note": "used for {{emailMessageDate}} when MessageDate is null"
+          },
+          {
+            "field": "MessageDate",
+            "operator": "report_observed",
+            "note": "{{emailMessageDate}} = MessageDate, else CreatedDate"
+          }
+        ]
+      },
+      {
+        "object": "Contact",
+        "filter": "Id = '{{contactId}}'",
+        "assertions": [
+          {
+            "field": "Success_Coach_Last_Contact_Made__c",
+            "operator": "equals",
+            "value": "2026-01-05T16:00:00.000+0000"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Attempt__c",
+            "operator": "equals",
+            "value": "{{emailMessageDate}}"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Method__c",
+            "operator": "equals",
+            "value": "Email"
+          }
+        ]
+      }
+    ]
+  },
+  "cleanup": [
+    {
+      "type": "restore-fields",
+      "object": "Contact",
+      "id": "{{contactId}}"
+    }
+  ]
+}

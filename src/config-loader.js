@@ -110,6 +110,13 @@ function validateEnvConfig(config, envName) {
     }
   }
 
+  // Validate optional coachUserId (Case owner for the last-contact tests 43-49)
+  if (env.coachUserId !== undefined && env.coachUserId !== null) {
+    if (typeof env.coachUserId !== 'string' || !/^005[A-Za-z0-9]{12}([A-Za-z0-9]{3})?$/.test(env.coachUserId)) {
+      errors.push(`environments.${envName}.coachUserId must be a Salesforce User Id (005..., 15 or 18 characters) or null`);
+    }
+  }
+
   // Validate timing section
   if (config.timing) {
     if (typeof config.timing !== 'object') {
@@ -248,6 +255,9 @@ function resolveConfig(config, credentials, envName) {
     senderEmailAlt: env.senderEmailAlt || null,
     // {{open_case_status}}: an open Case Status that is neither New nor Re-Opened (test 08).
     openCaseStatus: env.openCaseStatus || DEFAULT_OPEN_CASE_STATUS,
+    // {{coach_user_id}}: a user with role SC Success Coach, Lead or Manager (last-contact tests);
+    // null means the tests that need it report SKIPPED.
+    coachUserId: env.coachUserId || null,
     smtp: {
       standard: credentials.standardSmtp || null,
       manipulated: credentials.manipulatedSmtp || null,

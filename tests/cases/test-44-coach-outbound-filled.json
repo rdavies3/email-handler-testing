@@ -1,0 +1,154 @@
+{
+  "id": "44",
+  "confluence": [
+    "30"
+  ],
+  "name": "Coach outbound email moves Last Contact Attempt and Method forward when they already have values",
+  "category": "last-contact",
+  "description": "Ed Plus sheet row 2. Same as 43, but the Contact starts with Attempt = 2026-01-06T16:00:00.000+0000, Method = Phone Call and Made = 2026-01-05T16:00:00.000+0000. EmailMessageService.updateContactLastContactInfo (EmailMessageTrigger after insert and after update, feature flag 'Email Message Trigger' / 'Update Contact Last Contact Info') only moves Attempt forward when the email date is later than the stored value (recency guard), so the stored values are in the past. Expected: Attempt = the email date, Method = Email, Made unchanged.",
+  "plainSummary": "Same as 43 but the Contact already has last-contact values: Attempt moves to the email date, Method becomes Email, Made stays the same.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "Test-44-{{timestamp}}",
+    "textBody": "Outbound email for last-contact test 44.",
+    "htmlBody": "<p>Outbound email for last-contact test 44.</p>",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null,
+    "note": "Nothing is sent by SMTP: apiActions insert this content as an EmailMessage."
+  },
+  "sendMethod": "salesforce-api",
+  "apiActions": [
+    {
+      "action": "insert",
+      "object": "EmailMessage",
+      "outputs": [
+        "emailMessageId"
+      ],
+      "fields": {
+        "ParentId": "{{caseId}}",
+        "Incoming": false,
+        "Status": "3",
+        "Subject": "Test-44-{{timestamp}}",
+        "TextBody": "Outbound email for last-contact test 44.",
+        "FromAddress": "{{primary_email}}",
+        "ToAddress": "last-contact-test@example.invalid"
+      }
+    }
+  ],
+  "preconditions": [
+    {
+      "type": "find-contact",
+      "outputs": [
+        "contactId"
+      ],
+      "filter": "FirstName = 'Test' AND LastName = 'Contact Alpha' AND Email != '{{smtp_sender_email}}'",
+      "note": "Test Contact Alpha, whose Email is NOT the sender address (must be exactly one row)."
+    },
+    {
+      "type": "set-fields",
+      "object": "Contact",
+      "id": "{{contactId}}",
+      "saveFields": [
+        "Success_Coach_Last_Contact_Made__c",
+        "Success_Coach_Last_Contact_Attempt__c",
+        "Success_Coach_Last_Contact_Method__c",
+        "EdPlus_Engagement_Status__c"
+      ],
+      "fields": {
+        "Success_Coach_Last_Contact_Made__c": "2026-01-05T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Attempt__c": "2026-01-06T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Method__c": "Phone Call"
+      }
+    },
+    {
+      "type": "create-case",
+      "outputs": [
+        "caseId",
+        "thread_id"
+      ],
+      "fields": {
+        "Subject": "Test-44-{{timestamp}}",
+        "Status": "{{open_case_status}}",
+        "ContactId": "{{contactId}}",
+        "Description": "Precondition case for last-contact test 44",
+        "OwnerId": "{{coach_user_id}}"
+      }
+    }
+  ],
+  "verification": {
+    "type": "contact-fields-updated",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Id = '{{caseId}}'",
+        "assertions": [
+          {
+            "field": "OwnerId",
+            "operator": "equals",
+            "value": "{{coach_user_id}}"
+          },
+          {
+            "field": "ContactId",
+            "operator": "equals",
+            "value": "{{contactId}}"
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
+        "assertions": [
+          {
+            "field": "Incoming",
+            "operator": "equals",
+            "value": false
+          },
+          {
+            "field": "Status",
+            "operator": "equals",
+            "value": "3"
+          },
+          {
+            "field": "CreatedDate",
+            "operator": "report_observed",
+            "note": "used for {{emailMessageDate}} when MessageDate is null"
+          },
+          {
+            "field": "MessageDate",
+            "operator": "report_observed",
+            "note": "{{emailMessageDate}} = MessageDate, else CreatedDate"
+          }
+        ]
+      },
+      {
+        "object": "Contact",
+        "filter": "Id = '{{contactId}}'",
+        "assertions": [
+          {
+            "field": "Success_Coach_Last_Contact_Made__c",
+            "operator": "equals",
+            "value": "2026-01-05T16:00:00.000+0000"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Attempt__c",
+            "operator": "equals",
+            "value": "{{emailMessageDate}}"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Method__c",
+            "operator": "equals",
+            "value": "Email"
+          }
+        ]
+      }
+    ]
+  },
+  "cleanup": [
+    {
+      "type": "restore-fields",
+      "object": "Contact",
+      "id": "{{contactId}}"
+    }
+  ]
+}

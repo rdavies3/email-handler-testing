@@ -1,0 +1,186 @@
+{
+  "id": "46",
+  "confluence": [
+    "30"
+  ],
+  "name": "Coach sending a draft email sets Last Contact Attempt and Method",
+  "category": "last-contact",
+  "description": "Ed Plus sheet row 4. A draft EmailMessage (Status 5) is inserted on a coach-owned Case, the runner checks the Contact is unchanged, waits 120 seconds, then updates the email Status to 3 (Sent). EmailMessageService.updateContactLastContactInfo (EmailMessageTrigger after insert and after update, feature flag 'Email Message Trigger' / 'Update Contact Last Contact Info') runs again on after update and, now that the email is not a Draft, moves Attempt forward. Salesforce sets MessageDate when the draft becomes Sent (QA, 2026-12-17: MessageDate was the send time, 2 minutes after CreatedDate), and the trigger prefers MessageDate, so Attempt = the SEND time, not the draft's creation time the Ed Plus sheet names. Expected: email Status Sent, Attempt = {emailMessageDate} (MessageDate), Method = Email, Made unchanged.",
+  "plainSummary": "Inserts a draft, checks nothing changed, waits two minutes, marks it sent, and checks Attempt becomes the email date and Method becomes Email.",
+  "emailProperties": {
+    "to": "{{primary_email}}",
+    "subject": "Test-46-{{timestamp}}",
+    "textBody": "Outbound email for last-contact test 46.",
+    "htmlBody": "<p>Outbound email for last-contact test 46.</p>",
+    "attachments": [],
+    "inlineImages": [],
+    "fromNameOverride": null,
+    "note": "Nothing is sent by SMTP: apiActions insert this content as an EmailMessage."
+  },
+  "sendMethod": "salesforce-api",
+  "apiActions": [
+    {
+      "action": "insert",
+      "object": "EmailMessage",
+      "outputs": [
+        "emailMessageId"
+      ],
+      "fields": {
+        "ParentId": "{{caseId}}",
+        "Incoming": false,
+        "Status": "5",
+        "Subject": "Test-46-{{timestamp}}",
+        "TextBody": "Outbound email for last-contact test 46.",
+        "FromAddress": "{{primary_email}}",
+        "ToAddress": "last-contact-test@example.invalid"
+      }
+    },
+    {
+      "action": "check",
+      "query": {
+        "object": "Contact",
+        "filter": "Id = '{{contactId}}'",
+        "assertions": [
+          {
+            "field": "Success_Coach_Last_Contact_Attempt__c",
+            "operator": "equals",
+            "value": "2026-01-06T16:00:00.000+0000"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Method__c",
+            "operator": "equals",
+            "value": "Phone Call"
+          }
+        ]
+      },
+      "note": "While the email is a Draft nothing changes; a failure here fails the test."
+    },
+    {
+      "action": "wait",
+      "seconds": 120
+    },
+    {
+      "action": "update",
+      "object": "EmailMessage",
+      "id": "{{emailMessageId}}",
+      "fields": {
+        "Status": "3"
+      }
+    }
+  ],
+  "preconditions": [
+    {
+      "type": "find-contact",
+      "outputs": [
+        "contactId"
+      ],
+      "filter": "FirstName = 'Test' AND LastName = 'Contact Alpha' AND Email != '{{smtp_sender_email}}'",
+      "note": "Test Contact Alpha, whose Email is NOT the sender address (must be exactly one row)."
+    },
+    {
+      "type": "set-fields",
+      "object": "Contact",
+      "id": "{{contactId}}",
+      "saveFields": [
+        "Success_Coach_Last_Contact_Made__c",
+        "Success_Coach_Last_Contact_Attempt__c",
+        "Success_Coach_Last_Contact_Method__c",
+        "EdPlus_Engagement_Status__c"
+      ],
+      "fields": {
+        "Success_Coach_Last_Contact_Made__c": "2026-01-05T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Attempt__c": "2026-01-06T16:00:00.000Z",
+        "Success_Coach_Last_Contact_Method__c": "Phone Call"
+      }
+    },
+    {
+      "type": "create-case",
+      "outputs": [
+        "caseId",
+        "thread_id"
+      ],
+      "fields": {
+        "Subject": "Test-46-{{timestamp}}",
+        "Status": "{{open_case_status}}",
+        "ContactId": "{{contactId}}",
+        "Description": "Precondition case for last-contact test 46",
+        "OwnerId": "{{coach_user_id}}"
+      }
+    }
+  ],
+  "verification": {
+    "type": "contact-fields-updated",
+    "queries": [
+      {
+        "object": "Case",
+        "filter": "Id = '{{caseId}}'",
+        "assertions": [
+          {
+            "field": "OwnerId",
+            "operator": "equals",
+            "value": "{{coach_user_id}}"
+          },
+          {
+            "field": "ContactId",
+            "operator": "equals",
+            "value": "{{contactId}}"
+          }
+        ]
+      },
+      {
+        "object": "EmailMessage",
+        "filter": "ParentId = '{{caseId}}' AND Incoming = false",
+        "assertions": [
+          {
+            "field": "Incoming",
+            "operator": "equals",
+            "value": false
+          },
+          {
+            "field": "Status",
+            "operator": "equals",
+            "value": "3"
+          },
+          {
+            "field": "CreatedDate",
+            "operator": "report_observed",
+            "note": "used for {{emailMessageDate}} when MessageDate is null"
+          },
+          {
+            "field": "MessageDate",
+            "operator": "report_observed",
+            "note": "{{emailMessageDate}} = MessageDate, else CreatedDate"
+          }
+        ]
+      },
+      {
+        "object": "Contact",
+        "filter": "Id = '{{contactId}}'",
+        "assertions": [
+          {
+            "field": "Success_Coach_Last_Contact_Made__c",
+            "operator": "equals",
+            "value": "2026-01-05T16:00:00.000+0000"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Attempt__c",
+            "operator": "equals",
+            "value": "{{emailMessageDate}}"
+          },
+          {
+            "field": "Success_Coach_Last_Contact_Method__c",
+            "operator": "equals",
+            "value": "Email"
+          }
+        ]
+      }
+    ]
+  },
+  "cleanup": [
+    {
+      "type": "restore-fields",
+      "object": "Contact",
+      "id": "{{contactId}}"
+    }
+  ]
+}

@@ -521,6 +521,19 @@ describe('smtp-sender', () => {
       expect(findMissingVariables({ emailProperties: {} }, envConfig, 'QA')).toEqual([]);
     });
 
+    it('reports {{coach_user_id}} as missing when coachUserId is not configured', () => {
+      const tc = { preconditions: [{ fields: { OwnerId: '{{coach_user_id}}' } }] };
+      expect(findMissingVariables(tc, envConfig, 'QA')).toEqual(['coach_user_id']);
+      const withCoach = { environments: { QA: { emailAddresses: { primary: 'qa@example.com' }, coachUserId: '005000000000001AAA' } } };
+      expect(findMissingVariables(tc, withCoach, 'QA')).toEqual([]);
+    });
+
+    it('sendEmail refuses a salesforce-api test (nothing to send by SMTP)', async () => {
+      const smtpConfig = { host: '127.0.0.1', port: 19999, secure: false, auth: { username: 'u', password: 'p' } };
+      const testCase = { sendMethod: 'salesforce-api', emailProperties: { subject: 'T-{{timestamp}}', textBody: 'x' } };
+      await expect(sendEmail({ smtpConfig, testCase, envConfig, senderEmail: 'me@example.com', envName: 'QA' })).rejects.toThrow('salesforce-api');
+    });
+
     it('sendEmail returns SKIPPED and sends nothing when the alt sender is missing', async () => {
       const smtpConfig = { host: '127.0.0.1', port: 19999, secure: false, auth: { username: 'u', password: 'p' } };
       const testCase = { emailProperties: { from: '{{smtp_sender_email_alt}}', subject: 'T-{{timestamp}}', textBody: 'x' } };

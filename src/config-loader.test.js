@@ -431,6 +431,16 @@ describe('resolveConfig', () => {
     expect(validateEnvConfig(cfg, 'DEV')).toEqual([]);
   });
 
+  it('resolves coachUserId to null when unset, passes a User Id through and rejects anything else', () => {
+    expect(resolveConfig(validEnvConfig, validCredentials, 'DEV').coachUserId).toBeNull();
+    const cfg = JSON.parse(JSON.stringify(validEnvConfig));
+    cfg.environments.DEV.coachUserId = '005000000000001AAA';
+    expect(validateEnvConfig(cfg, 'DEV')).toEqual([]);
+    expect(resolveConfig(cfg, validCredentials, 'DEV').coachUserId).toBe('005000000000001AAA');
+    cfg.environments.DEV.coachUserId = '00G000000000001AAA';
+    expect(validateEnvConfig(cfg, 'DEV').length).toBe(1);
+  });
+
   it('includes categories in resolved config', () => {
     const resolved = resolveConfig(validEnvConfig, validCredentials, 'DEV');
     expect(resolved.categories['basic-creation']).toEqual(['02', '03', '04']);

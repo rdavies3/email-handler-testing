@@ -65,6 +65,7 @@ The org-wide email address (used for loop-prevention in test 10) is always the s
 
 - Never commit `credentials.json` or `env-config.json` (they contain secrets and environment-specific data)
 - Generated .eml files go in `generated-emails/` (gitignored)
+- Last-contact tests 43-52 (category `last-contact`, Ed Plus sheet "Last Contact Info Update Test Cases", Email tab, rows 1-10) check the Contact fields `Success_Coach_Last_Contact_Made__c`, `_Attempt__c` and `_Method__c`, set by `EmailMessageService.updateContactLastContactInfo` (EmailMessageTrigger after insert and after update, feature flag `Email Message Trigger` / `Update Contact Last Contact Info`). Eligibility is the **Case owner's** role (SC Success Coach, Lead or Manager), never the email's creator; drafts (Status 5) are skipped; the Contact is the Case's `ContactId`, never a From-address match; a field only moves forward (later date wins); the date is the email's `MessageDate`, else `CreatedDate`. Tests 43-49 need `environments.<ENV>.coachUserId` (SKIPPED when null). The outbound and draft tests (43-46, 50) use `"sendMethod": "salesforce-api"`: nothing is sent by SMTP, the agent inserts the EmailMessage with the SF CLI (Step 3.3b). Every test saves the fields it changes and restores them in `cleanup` (Step 3.6b), even after a FAIL or ERROR
 - Tests whose JSON has `"sendMethod": "smtp-manipulated"` (10, 14, 23A-23C: the From ADDRESS differs from the SMTP account) use the Manipulated SMTP server; every other test (including 22A-22C, which change only the From display name) uses the standard server. `smtp-sender.js` reads `sendMethod` itself; `--mode` is only an override
 - Each test case must have a unique subject line using `{{timestamp}}` for isolation
 - Attachment storage: since PR #9472 (My ASU fix) the handler stores attachments as ContentVersion files linked by ContentDocumentLink to the inbound **EmailMessage** only, with `Visibility = 'AllUsers'` (since SFE-105933 there is no Case link; My ASU finds the files through the Case's emails), never as legacy `Attachment` records; inline images are rewritten to `/sfc/servlet.shepherd/version/renditionDownload?rendition=ORIGINAL_Png&versionId=<ContentVersionId>`. Attachment tests 05, 06, 15-20, 36 query `ContentDocumentLink WHERE LinkedEntityId IN (SELECT Id FROM EmailMessage WHERE ParentId = '{{caseId}}')` and assert on `ContentDocument.Title` / `ContentDocument.ContentSize`, adding `AND Visibility = 'AllUsers'` where a file is expected, then `ContentDocumentLink WHERE LinkedEntityId = '{{caseId}}'`, which asserts 0 rows in every attachment test. Assertion fields may be relationship paths (read them from the nested JSON in `result.records`). A handler without PR #9472 (older QA, DEV) fails the AllUsers and URL assertions (test 36), and a handler without SFE-105933 fails the no-Case-link assertions, and DEV may still write legacy `Attachment` records on the Case.
@@ -515,6 +516,7 @@ Read all test case files from `tests/cases/` and group them by their `category` 
 | 9 | long-body | 27-28, 37 | Long bodies (34K plain text, 33K HTML) |
 | 10 | checksum-null | 29 | Null checksum Case does not block a new Case |
 | 11 | body-size | 30-35 | Large body handling (512KB through 16MB) |
+| 12 | last-contact | 43-52 | Ed Plus Success Coach last-contact fields from inbound, outbound and draft emails (coach and non-coach Case owners) |
 
 > Note: Derive categories dynamically by reading the `category` field from each test JSON file. The table above is representative — always read the actual files to get current categories and counts.
 
@@ -551,7 +553,7 @@ Read the test case JSON file and present:
 
 ### Step 3.1b: Skip a test whose variables are not configured
 
-Before any precondition or send, read the resolved config (`node src/config-loader.js --env <ENV> ...`). If the test JSON contains `{{smtp_sender_email_alt}}` and `senderEmailAlt` is `null`, do NOT run preconditions or send. Record the test with `status: "SKIPPED"` and `failure.details` set to the reason (for example "senderEmailAlt is not configured for QA in env-config.json; tests 23A-23C need a second sender address"). `smtp-sender.js` enforces the same rule (exit code 4, `"status":"SKIPPED"`), so a SKIPPED result from the sender is recorded the same way. SKIPPED is neither a pass nor a failure; say so in the summary.
+Before any precondition or send, read the resolved config (`node src/config-loader.js --env <ENV> ...`). If the test JSON contains `{{smtp_sender_email_alt}}` and `senderEmailAlt` is `null`, do NOT run preconditions or send. Record the test with `status: "SKIPPED"` and `failure.details` set to the reason (for example "senderEmailAlt is not configured for QA in env-config.json; tests 23A-23C need a second sender address"). `smtp-sender.js` enforces the same rule (exit code 4, `"status":"SKIPPED"`), so a SKIPPED result from the sender is recorded the same way. The same applies to `{{coach_user_id}}` when `coachUserId` is `null` (tests 43-49: "coachUserId is not configured for <ENV> in env-config.json; set it to an active user with role SC Success Coach, SC Success Coach Lead or SC Success Coach Manager"). SKIPPED is neither a pass nor a failure; say so in the summary.
 
 ### Step 3.2: Handle Preconditions
 
@@ -574,6 +576,16 @@ If the test has `preconditions` (e.g., creating a Case that must exist beforehan
 
 - **`create-case-null-checksum`** (test 29): create the Case with `sf data create record` (not through the handler), so `Inbound_Email_Checksum__c` stays null. Pass every field in `fields`, including `ContactId` (from the earlier `ensure-contact` output): the duplicate check only looks at the sender Contact's most recent Case, so a Case with no Contact would make the test pass for the wrong reason.
 
+- **`create-case` with more `fields`** (tests 43-51): pass every key in `fields`, including `OwnerId` and `ContactId`, in one create. Use `sf api request rest /services/data/v62.0/sobjects/Case --method POST --body '<fields as JSON>' --target-org <orgAlias>` (or `sf data create record` when no value has spaces or quotes).
+
+- **`find-contact`** (last-contact tests): run `SELECT Id FROM Contact WHERE <filter>`. It must return exactly one row; 0 or 2+ rows is an ERROR for the test (do not create a Contact). Keep the Id as `{{contactId}}`.
+
+- **`set-fields`** (last-contact tests): the record is `id`, or the one row `SELECT Id FROM <object> WHERE <filter>` returns (exactly one, else ERROR). First read every field in `saveFields` and write the originals to `generated-emails/originals-<id>-<TS>-<object>.json`, then set `fields` in one PATCH, so `null` clears a field:
+  ```zsh
+  sf api request rest "/services/data/v62.0/sobjects/<object>/<recordId>" --method PATCH --body '<fields as JSON>' --target-org <orgAlias>
+  ```
+  (`sf data update record` cannot set a field to null.) Datetimes are sent as `2026-01-05T16:00:00.000Z` and read back as `2026-01-05T16:00:00.000+0000`. Test 48 points the tertiary alias's `Case_Assignment_Rule__c.Queue_ID__c` at the coach user: do that last, just before sending.
+
 - **`outputs`**: if a precondition lists `outputs` (for example `["contactId"]`), keep those values (the new record's Id for `contactId` and `caseId`) and use them for later `{{...}}` variables.
 
 ### Step 3.3: Send Email via SMTP
@@ -592,6 +604,17 @@ node src/smtp-sender.js --test-case tests/cases/test-<id>-<name>.json --env-conf
 - If this fails with exit code 1 (connection_timeout): suggest checking network connectivity.
 - If this fails with exit code 3 (send_failure): report the error and offer to retry or skip.
 - If this exits with code 4 (SKIPPED): a required variable such as `senderEmailAlt` is not configured. Nothing was sent. Record the test as SKIPPED with the `reason` from the output (see Step 3.1b).
+
+### Step 3.3b: `salesforce-api` tests (no SMTP send)
+
+For `"sendMethod": "salesforce-api"` (tests 43-46, 50) do not call `smtp-sender.js` (it refuses these tests). Run the `apiActions` in order, with the SF CLI only:
+
+- **`insert`**: `sf api request rest /services/data/v62.0/sobjects/<object> --method POST --body '<fields as JSON>' --target-org <orgAlias>`; keep the new Id under the name in `outputs` (`{{emailMessageId}}`). The EmailMessage is outbound (`Incoming` false) and addressed to `@example.invalid`; inserting it sends no email.
+- **`update`**: PATCH the record as in `set-fields` (test 46 changes `Status` from 5 Draft to 3 Sent).
+- **`wait`**: wait `seconds`.
+- **`check`**: evaluate `query` like a verification query (Step 3.6). A failed assertion fails the test, but still run the remaining actions, the verification and the cleanup.
+
+The trigger runs in the same transaction, so skip the 30 second wait of Step 3.4 and query right away (wait about 5 seconds).
 
 ### Step 3.4: Wait for Salesforce Processing
 
@@ -622,7 +645,11 @@ Replace template variables in the SOQL:
 - `{{smtp_sender_email}}` and `{{sender_email}}` → `senderEmail` from the loaded config (the credentials sender)
 - `{{smtp_sender_email_alt}}` → `senderEmailAlt` from the loaded config (SKIPPED when null, Step 3.1b)
 - `{{open_case_status}}` → `openCaseStatus` from the loaded config (default `Waiting on Customer`)
-- `{{contactId}}` → the Contact Id from an `ensure-contact` precondition that lists `contactId` in `outputs`
+- `{{contactId}}` → the Contact Id from an `ensure-contact` or `find-contact` precondition that lists `contactId` in `outputs`
+- `{{coach_user_id}}` → `coachUserId` from the loaded config (SKIPPED when null, Step 3.1b)
+- `{{coach_user_id_short}}` → the first 15 characters of `coachUserId` (test 48: `Case_Assignment_Rule__c.Queue_ID__c` is a 15-character text field)
+- `{{emailMessageId}}` → the Id from an `apiActions` insert
+- `{{emailMessageDate}}` → from the test's `EmailMessage` verification query: `MessageDate`, or `CreatedDate` when `MessageDate` is null (what the trigger uses). The EmailMessage query always comes before the Contact query
 
 **Retry logic**: If the initial poll returns no results, retry up to `maxRetries` times (default 5) with `retryInterval` second intervals (default 10). For body-size tests (30-35), keep retrying until `bodySizePollWindow` seconds (default 300) have elapsed instead. Report the attempt number:
 
@@ -671,6 +698,10 @@ Keep a running record for every test, written while you have the query output in
 
 > **Test {id}: ERROR** ⚠
 > {Description of what went wrong, e.g., "SF CLI query timed out after 30 seconds" or "SMTP connection refused"}
+
+### Step 3.6b: Cleanup (always)
+
+If the test has `cleanup`, run it after the verification, also after a FAIL or ERROR, in the order listed. **`restore-fields`** writes back the originals the matching `set-fields` saved (same `object` and `id` or `filter`), in one PATCH, then reads the record and confirms every saved field equals its original; report any difference as an ERROR. Restore test 48's assignment rule first. Never leave a Contact or rule changed.
 
 ### Step 3.7: Offer Next Action
 
@@ -818,7 +849,7 @@ For Salesforce queries and record operations, use the SF CLI directly:
 - All shell commands must be **macOS zsh-compatible**. Do not use bash-only syntax.
 - Test case files are in `tests/cases/test-XX-description.json` format.
 - Generated .eml files go to `generated-emails/` (gitignored, legacy — no longer primary send method).
-- **All tests are now sent via SMTP.** The mode follows the test's `sendMethod` (`smtp-manipulated`: 10, 14, 23A-23C; all others standard).
+- **All tests are sent via SMTP except `salesforce-api` tests** (43-46, 50: Step 3.3b). The SMTP mode follows the test's `sendMethod` (`smtp-manipulated`: 10, 14, 23A-23C; all others standard).
 - The `sendMethod` field in test case JSON is informational. The agent always uses `smtp-sender.js` with the appropriate `--mode`.
 - Each test uses a `{{timestamp}}` in the subject for isolation. Generate a fresh timestamp (Unix epoch milliseconds) at the start of each test.
 - The `verification.type` field hints at what the test expects:
@@ -826,5 +857,6 @@ For Salesforce queries and record operations, use the SF CLI directly:
   - `no-case-created` / `no-new-case`: No Case should be created (or count should remain the same)
   - `case-status-changed`: An existing Case's status should change
   - `count-based`: Verify record counts match expectations
+  - `contact-fields-updated` / `contact-fields-unchanged`: the Contact's last-contact fields moved to the email date, or kept the values the precondition set (tests 43-52)
 - When multiple emails must be sent (e.g., duplicate tests with an `emails` array), send them with the specified `sendDelay` between them.
 - Always parse SF CLI JSON output — look for `result.records` array in the response.

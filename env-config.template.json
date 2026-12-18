@@ -10,6 +10,7 @@
       "orgWideEmailAddress": "noreply-dev@example.com",
       "senderEmailAlt": null,
       "openCaseStatus": "Waiting on Customer",
+      "coachUserId": null,
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     },
@@ -23,6 +24,7 @@
       "orgWideEmailAddress": "noreply-qa@example.com",
       "senderEmailAlt": null,
       "openCaseStatus": "Waiting on Customer",
+      "coachUserId": null,
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     },
@@ -36,6 +38,7 @@
       "orgWideEmailAddress": "noreply-uat@example.com",
       "senderEmailAlt": null,
       "openCaseStatus": "Waiting on Customer",
+      "coachUserId": null,
       "acceptedAttachmentTypes": [".txt", ".pdf", ".png", ".jpg", ".docx", ".xlsx"],
       "spamFilterTerms": ["UNSUBSCRIBE", "FREE OFFER"]
     }

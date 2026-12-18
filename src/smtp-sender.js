@@ -224,7 +224,8 @@ function resolveTemplateAddress(address, envConfig, envName, senderEmail) {
 
 /**
  * List the template variables a test case needs that this environment does not define.
- * Today only {{smtp_sender_email_alt}} can be missing (environments.<ENV>.senderEmailAlt).
+ * {{smtp_sender_email_alt}} needs environments.<ENV>.senderEmailAlt and {{coach_user_id}} needs
+ * environments.<ENV>.coachUserId (last-contact tests 43-49).
  * @param {object} testCase - Parsed test case
  * @param {object} envConfig - Parsed env-config object
  * @param {string|null} envName - Target environment name
@@ -238,6 +239,9 @@ function findMissingVariables(testCase, envConfig, envName) {
   const text = JSON.stringify(testCase || {});
   if (text.includes('{{smtp_sender_email_alt}}') && !(env && env.senderEmailAlt)) {
     missing.push('smtp_sender_email_alt');
+  }
+  if (text.includes('{{coach_user_id}}') && !(env && env.coachUserId)) {
+    missing.push('coach_user_id');
   }
   return missing;
 }
@@ -404,6 +408,11 @@ function buildInlineAttachments(inlineImages) {
  * @returns {Promise<{ success: boolean, messageId?: string, error?: string, message?: string }>}
  */
 async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName, timestamp }) {
+  // salesforce-api tests (outbound and draft last-contact tests) insert their EmailMessage with the
+  // SF CLI (apiActions in AGENTS.md); there is nothing to send by SMTP.
+  if (testCase && testCase.sendMethod === 'salesforce-api') {
+    throw new Error('This test has sendMethod "salesforce-api": run its apiActions with the SF CLI, nothing is sent by SMTP');
+  }
   const senderAddress = resolveSenderAddress(envConfig, senderEmail || null);
   // Envelope sender must be the SMTP auth user (what the server allows)
   const envelopeSender = smtpConfig.auth.username || senderAddress;
@@ -416,7 +425,8 @@ async function sendEmail({ smtpConfig, testCase, envConfig, senderEmail, envName
       skipped: true,
       status: 'SKIPPED',
       reason: `Required variable(s) not configured: ${missingVariables.join(', ')}. ` +
-        'Set environments.<ENV>.senderEmailAlt in env-config.json (a second sender address) to run this test.',
+        'Set environments.<ENV>.senderEmailAlt (a second sender address) or environments.<ENV>.coachUserId ' +
+        '(a user with an SC Success Coach role) in env-config.json to run this test.',
       missingVariables,
     };
   }

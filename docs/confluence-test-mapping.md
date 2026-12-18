@@ -1,6 +1,6 @@
 # Mapping: Confluence test plan (tests 1 to 30) to this framework
 
-The Confluence page "Email to Case functionality" lists the numbered plan the QA tester (Dawn) runs by hand ("Recommended Test Cases for Front-End Testing", tests 1 to 30). This framework numbers its tests differently (`tests/cases/test-NN-*.json`, 02 to 40). **Never compare the two numbering schemes without this table.**
+The Confluence page "Email to Case functionality" lists the numbered plan the QA tester (Dawn) runs by hand ("Recommended Test Cases for Front-End Testing", tests 1 to 30). This framework numbers its tests differently (`tests/cases/test-NN-*.json`, 02 to 52). **Never compare the two numbering schemes without this table.**
 
 Status words:
 - **Covered**: the framework test asserts what the plan's expected result says (as far as SOQL can show).
@@ -44,7 +44,7 @@ Status words:
 | 27 | Null checksum, manual Case, then email | 29 (original), 39 and 40 (follow-up duplicates) | Covered | 29: the email DOES create a Case. 39 and 40: a second identical email creates no second Case |
 | 28 | Null checksum plus attachment | none | Not covered | |
 | 29a to 29f | Body sizes up to 16 MB | 30, 31, 32, 33, 34, 35 | Partly | 30 to 33 assert; 34 and 35 assert what is observable, but the sending provider may refuse the size |
-| 30 | Ed Plus, 6 scenarios | none | Not automatable | The scenarios live on a Google sheet outside the repo |
+| 30 | Ed Plus Success Coach "last contact" fields (Email tab of the Ed Plus sheet "Last Contact Info Update Test Cases", 10 rows) | 43, 44, 45, 46, 47, 48, 49, 50, 51, 52 | Covered | Rows 1 to 10 in order. Needs `coachUserId` (a QA user with role SC Success Coach, Lead or Manager; SKIPPED otherwise). Outbound and draft rows (43 to 46, 50) insert the EmailMessage through the API (no real send). 48 points the tertiary alias rule at the coach for the run and restores it. The SMS, Call, Zoom, Slack and Event tabs are not covered |
 
 ## Framework tests with no plan counterpart
 
